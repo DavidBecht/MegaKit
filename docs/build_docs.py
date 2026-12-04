@@ -14,6 +14,9 @@ Verwendung:
     python build_docs.py --version 1.0.2  mit Versionsangabe im Kopf
     python build_docs.py --bilder         zuerst alle Beispielbilder neu erzeugen
     python build_docs.py --pruefen        jedes Beispiel mit avr-gcc uebersetzen
+    python build_docs.py --simulator megasim/web/dist/megasim-web.html
+                                          Browser-Simulator als simulator.html dazu,
+                                          an jedem Beispiel "Im Simulator ausprobieren"
 
 --bilder braucht Windows und den Simulator, --pruefen braucht avr-gcc. Die
 Bilder liegen fertig im Repository, damit der Workflow auf GitHub die Seite
@@ -44,6 +47,9 @@ BILDER = os.path.join(HIER, "bilder")
 SITE = os.path.join(HIER, "site")
 
 REPO = "https://github.com/DavidBecht/MegaKit"
+# Mit --simulator liegt der Browser-Simulator als simulator.html neben der Seite.
+# Jedes Beispiel bekommt dann einen Knopf, der es dort startet.
+SIMULATOR = False
 SKALIERUNG = 4                  # 128x64 Pixel werden zu 512x256
 
 AVR_GCC_KANDIDATEN = (
@@ -293,8 +299,11 @@ def beispiel_html(beispiel, namen):
                     f'des Beispiels" width="512" height="256" loading="lazy">'
                     f'<figcaption>So sieht es auf dem Display aus</figcaption></figure>')
     titel = html.escape(beispiel["titel"] or "Beispiel")
+    knopf = (f'<a class="ausprobieren" href="simulator.html#beispiel={beispiel["id"]}" target="_blank" '
+             f'rel="noopener" title="Startet das Beispiel im MEGACARD-Simulator im Browser">'
+             f'&#9654; Im Simulator ausprobieren</a>') if SIMULATOR else ""
     return (f'<div class="beispiel">'
-            f'<div class="beispiel-kopf">{titel}</div>'
+            f'<div class="beispiel-kopf"><span>{titel}</span>{knopf}</div>'
             f'<div class="beispiel-inhalt">'
             f'<pre class="code">{einfaerben(beispiel["code"], namen, True)}</pre>'
             f'{bild}</div></div>')
@@ -401,7 +410,9 @@ def seite_bauen(eintraege, beispiele, version):
         [{"n": e["name"], "k": e["brief"], "r": e["reiter"], "a": e["art"]}
          for e in eintraege.values()], ensure_ascii=False)
 
-    return SEITE.format(css=CSS, js=JS, version=html.escape(version), repo=REPO,
+    simulator = ('<a href="simulator.html" target="_blank" rel="noopener" '
+                 'title="MEGACARD-Simulator im Browser">Simulator</a>') if SIMULATOR else ""
+    return SEITE.format(css=CSS, js=JS, version=html.escape(version), repo=REPO, simulator=simulator,
                         knoepfe="\n".join(reiter_knoepfe),
                         leisten="\n".join(leisten),
                         inhalte="\n".join(inhalte),
@@ -546,6 +557,7 @@ def beispiele_pruefen(beispiele):
 # ===========================================================================
 
 def main():
+    global SIMULATOR
     parser = argparse.ArgumentParser(description="Baut die Doku-Seite der megalib.")
     parser.add_argument("--version", default="Entwicklungsstand",
                         help="Versionsangabe im Kopf der Seite")
@@ -554,6 +566,9 @@ def main():
     parser.add_argument("--pruefen", action="store_true",
                         help="jedes Beispiel mit avr-gcc uebersetzen")
     parser.add_argument("--einzelbild", help=argparse.SUPPRESS)
+    parser.add_argument("--simulator", metavar="HTML",
+                        help="megasim-web.html (aus megasim/web/bau.py) als simulator.html "
+                             "mitveroeffentlichen und an jedes Beispiel einen Knopf setzen")
     argumente = parser.parse_args()
 
     if argumente.einzelbild:
@@ -572,6 +587,13 @@ def main():
             sys.exit(1)
 
     os.makedirs(SITE, exist_ok=True)
+    if argumente.simulator:
+        with open(argumente.simulator, encoding="utf-8") as f:
+            if "MEGASIM" not in f.read():
+                sys.exit(f"[docs] {argumente.simulator} ist nicht der gebaute Simulator "
+                         f"(python3 megasim/web/bau.py)")
+        shutil.copyfile(argumente.simulator, os.path.join(SITE, "simulator.html"))
+        SIMULATOR = True
     seite = seite_bauen(eintraege, beispiele, argumente.version)
     with open(os.path.join(SITE, "index.html"), "w", encoding="utf-8") as f:
         f.write(seite)

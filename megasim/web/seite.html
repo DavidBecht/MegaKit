@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>megasim-web</title>
+<style>
+  :root { color-scheme: dark; --bg: #121212; --fl: #1c1c1c; --rand: #2c2c2c; --text: #d6d6d6; --leise: #8c8c8c; --blau: #1e50dc; --rot: #ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 520px; align-items: start; }
+  header { grid-column: 1 / -1; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  a { color: #7aa2ff; }
+  h1 { font-size: 19px; margin: 0; }
+  .leise { color: var(--leise); font-size: 12.5px; }
+  .karte { background: var(--fl); border: 1px solid var(--rand); border-radius: 6px; padding: 12px; display: grid; gap: 10px; }
+  textarea { width: 100%; height: 520px; font: 13px/1.45 Consolas, ui-monospace, monospace; tab-size: 4; background: #0e0e0e; color: var(--text); border: 1px solid var(--rand); border-radius: 4px; padding: 8px; resize: vertical; }
+  .zeile { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  button, select { font: inherit; padding: 5px 12px; border-radius: 4px; border: 1px solid #3a3a3a; background: #2a2a2a; color: var(--text); cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.voll { background: var(--blau); border-color: var(--blau); color: #fff; }
+  pre { margin: 0; white-space: pre-wrap; font: 12px/1.4 Consolas, ui-monospace, monospace; max-height: 200px; overflow: auto; }
+  .fehler { color: var(--rot); }
+  /* Das Fenster von megasim: Titelzeile und Inhalt */
+  .fenster { width: 520px; border: 1px solid #3a3a3a; border-radius: 6px; overflow: hidden; box-shadow: 0 6px 24px #0008; background: #000; }
+  .titel { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #202020; color: #cfcfcf; font: 12px system-ui, sans-serif; user-select: none; }
+  .titel img { width: 16px; height: 16px; }
+  canvas { display: block; width: 520px; height: 360px; outline: none; touch-action: none; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>megasim-web</h1>
+    <span class="leise">MEGACARD-Simulator im Browser, Version @@VERSION@@ · megalib <span id="megalib"></span> · ohne Installation, ohne Internet ·
+      <a href="https://davidbecht.github.io/MegaKit/" target="_blank" rel="noopener">Doku der megalib</a></span>
+  </header>
+  <section class="karte" aria-label="Programm">
+    <div class="zeile">
+      <label for="beispiel">Beispiel</label>
+      <select id="beispiel"></select>
+      <button class="voll" id="start" type="button">Übersetzen und starten</button>
+      <button id="stopp" type="button" disabled>Stopp</button>
+    </div>
+    <textarea id="code" spellcheck="false" aria-label="main.c"></textarea>
+    <pre id="meldung" role="status"></pre>
+  </section>
+  <section aria-label="Simulator">
+    <div class="fenster">
+      <div class="titel" id="titel">megasim-web</div>
+      <canvas id="sim" width="520" height="360" tabindex="0" aria-label="MEGACARD: Display, LEDs, Taster und Poti"></canvas>
+    </div>
+    <p class="leise">Taster: 1–4 oder Pfeile (→ S0, ← S1, ↓ S2, ↑ S3), auch per Klick. R oder RESET: Neustart, das EEPROM bleibt. Poti: Mausrad, + und −, auf den Balken klicken oder ziehen.</p>
+    <p class="leise" id="hinweis"></p>
+  </section>
+</main>
+<!-- Vorlage: bau.py setzt hier den Simulator und unten die Doku-Beispiele ein
+     und schreibt das Ergebnis nach dist/megasim-web.html. -->
+<!--@@SIMULATOR@@-->
+<script>
+'use strict';
+if (typeof MEGASIM === 'undefined') {
+  document.querySelector('main').innerHTML = '<header><h1>megasim-web – Vorlage</h1>'
+    + '<p>Diese Datei ist nur die Vorlage, ohne Simulator und ohne Beispiele. Geöffnet wird die gebaute Seite '
+    + '<code>megasim/web/dist/megasim-web.html</code>.</p>'
+    + '<p>Bauen unter Windows: <code>wsl python3 megasim/web/bau.py</code>, oder <code>megasim-web.html</code> aus dem neuesten Release laden.</p></header>';
+  throw new Error('Vorlage ohne Simulator');
+}
+const BEISPIELE = /*@@BEISPIELE@@*/{};
+const $ = id => document.getElementById(id);
+$('megalib').textContent = MEGASIM.megalib;
+$('hinweis').textContent = MEGASIM.jspi
+  ? 'Die Zeit ist virtuell: _delay_ms stimmt genau, jeder Schleifendurchlauf zählt 1 µs. Animationen laufen deshalb etwas anders schnell als in megasim.exe. Ton ist nicht zu hören.'
+  : 'Dieser Browser kann Programme übersetzen, aber nicht laufen lassen. Bitte Chrome oder Edge ab Version 137 verwenden.';
+
+/* ---------- Aussehen wie sim.py (render_oled, render_panel), Skalierung 4 ---------- */
+const S = 4, RAND = 4, OLED_W = 128, OLED_H = 64;
+const PANEL_OBEN = 70, POTI_ZEILE = 26, PANEL_H = PANEL_OBEN + POTI_ZEILE;
+const W = OLED_W * S + 2 * RAND, PANEL_TOP = OLED_H * S + 2 * RAND, H = PANEL_TOP + PANEL_H;
+const FPS = 15, POTI_MAX = 1023, POTI_SCHRITT = 16, POTI_TASTE = 8;
+const F = {
+  BORDER: '#1e50dc', BG: '#050c05', BG_DRAW: '#0a160a', PIXEL_ON: '#50ff78', PIXEL_OUTSIDE: '#ff7800',
+  PANEL: '#141414', LED_ON: '#ff3232', LED_WEAK: '#641414', LED_OFF: '#3c3c3c', BTN_ON: '#ff5050', BTN_OFF: '#323232',
+  RESET: '#b43c3c', TEXT: '#a0a0a0', POTI: '#e6b428', HILFE: '#6e6e6e'
+};
+const FONT_SM = '11px Consolas, "Lucida Console", monospace', FONT_MD = 'bold 13px Consolas, "Lucida Console", monospace';
+const BTN_W = 44, BTN_H = 28, BTN_X0 = W - 4 * (BTN_W + 4) - 4, BTN_Y0 = (PANEL_OBEN - BTN_H) >> 1;
+const RST = { x: (W >> 1) - 30, y: (PANEL_OBEN - 22) >> 1, w: 60, h: 22 };
+const POTI = { x: 96, y: PANEL_OBEN + 6, w: W - 96 - 10, h: POTI_ZEILE - 12 };
+const TASTER = [['S3', '4/↑', 3], ['S2', '3/↓', 2], ['S1', '2/←', 1], ['S0', '1/→', 0]];
+
+const cv = $('sim'), ctx = cv.getContext('2d');
+const dpr = window.devicePixelRatio || 1;
+cv.width = W * dpr; cv.height = H * dpr; ctx.scale(dpr, dpr);
+
+let lauf = null, wasm = null, name = 'main.c', eeprom = null, poti = (POTI_MAX + 1) >> 1;
+let fps = FPS, bilder = 0, fpsZeit = performance.now(), zuletzt = 0;
+const gedrueckt = new Set(), potiTasten = new Set();
+
+function rund(x, y, w, h, r, farbe) { ctx.fillStyle = farbe; ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); }
+function text(t, x, y, font, farbe, ausrichtung) { ctx.font = font; ctx.fillStyle = farbe; ctx.textAlign = ausrichtung || 'left'; ctx.textBaseline = 'top'; ctx.fillText(t, x, y); }
+
+function zeichnen() {
+  /* Rand als Hintergrund, die Anzeige liegt innen */
+  ctx.fillStyle = F.BORDER; ctx.fillRect(0, 0, W, PANEL_TOP);
+  ctx.fillStyle = F.BG; ctx.fillRect(RAND, RAND, OLED_W * S, OLED_H * S);
+  const fb = lauf ? lauf.bild() : null, r = lauf ? lauf.fenster() : null;
+  if (r) { ctx.fillStyle = F.BG_DRAW; ctx.fillRect(RAND + r.x * S, RAND + r.y * S, r.w * S, r.h * S); }
+  if (fb) for (let y = 0; y < OLED_H; y++) for (let x = 0; x < OLED_W; x++) {
+    if (!MEGASIM.pixel(fb, x, y)) continue;
+    const innen = !r || (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
+    ctx.fillStyle = innen ? F.PIXEL_ON : F.PIXEL_OUTSIDE;
+    ctx.fillRect(RAND + x * S, RAND + y * S, S, S);
+  }
+
+  /* Panel */
+  ctx.save(); ctx.translate(0, PANEL_TOP);
+  ctx.fillStyle = F.PANEL; ctx.fillRect(0, 0, W, PANEL_H);
+  const portc = lauf ? lauf.portc() : 0, ddrc = lauf ? lauf.ddrc() : 0;
+  for (let i = 0; i < 8; i++) {                              // L7 links, L0 rechts
+    const cx = 10 + (7 - i) * 26, cy = PANEL_OBEN >> 1, b = 1 << i;
+    ctx.fillStyle = !(portc & b) ? F.LED_OFF : (ddrc & b) ? F.LED_ON : F.LED_WEAK;
+    ctx.beginPath(); ctx.arc(cx, cy, 10, 0, 2 * Math.PI); ctx.fill();
+    text('L' + i, cx, cy + 11, FONT_SM, F.TEXT, 'center');
+  }
+  TASTER.forEach(([t, sub, bit], i) => {
+    const x = BTN_X0 + i * (BTN_W + 4);
+    rund(x, BTN_Y0, BTN_W, BTN_H, 4, gedrueckt.has(bit) ? F.BTN_ON : F.BTN_OFF);
+    text(t, x + BTN_W / 2, BTN_Y0 + 3, FONT_SM, '#ffffff', 'center');
+    text(sub, x + BTN_W / 2, BTN_Y0 + 14, FONT_SM, '#c8c8c8', 'center');
+  });
+  rund(RST.x, RST.y, RST.w, RST.h, 4, F.RESET);
+  text('RESET', RST.x + RST.w / 2, RST.y + 4, FONT_MD, '#ffffff', 'center');
+  text(name + '   ' + (lauf ? fps : 0).toFixed(1) + ' fps', W >> 1, 4, FONT_MD, F.TEXT, 'center');
+  text('Poti ADC5 ' + String(poti).padStart(4), 8, POTI.y + 1, FONT_SM, F.TEXT);
+  rund(POTI.x, POTI.y, POTI.w, POTI.h, 3, F.BTN_OFF);
+  const fuellung = Math.round(POTI.w * poti / POTI_MAX);
+  if (fuellung > 0) rund(POTI.x, POTI.y, fuellung, POTI.h, 3, F.POTI);
+  text('Mausrad  + -', POTI.x + POTI.w - 4, POTI.y + 1, FONT_SM, F.HILFE, 'right');
+  ctx.restore();
+}
+
+/* Wie clock.tick(15) in sim.py: 15 Bilder je Sekunde, dazwischen Poti mit + und - */
+function takt(t) {
+  requestAnimationFrame(takt);
+  const periode = 1000 / FPS;
+  if (t - zuletzt < periode - 8) return;                    /* 8 ms Spiel fuer das Raster des Bildschirms */
+  zuletzt = t - zuletzt > 2 * periode ? t : zuletzt + periode;  /* nach einer Pause neu ansetzen, nicht nachholen */
+  if (potiTasten.size) potiSetzen(poti + (potiTasten.has('+') ? POTI_TASTE : 0) - (potiTasten.has('-') ? POTI_TASTE : 0));
+  zeichnen();
+  bilder++;
+  if (t - fpsZeit >= 1000) { fps = bilder * 1000 / (t - fpsZeit); bilder = 0; fpsZeit = t; }
+}
+requestAnimationFrame(takt);
+
+/* ---------- Bedienung ---------- */
+function taste(bit, an) {
+  if (an === gedrueckt.has(bit)) return;
+  an ? gedrueckt.add(bit) : gedrueckt.delete(bit);
+  if (lauf) lauf.taste(bit, an);
+}
+function potiSetzen(w) { poti = Math.max(0, Math.min(POTI_MAX, Math.round(w))); if (lauf) lauf.poti(poti); }
+function potiAusX(x) { return (x - POTI.x) / Math.max(1, POTI.w - 1) * POTI_MAX; }
+function stelle(e) { const b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height - PANEL_TOP }; }
+const drin = (p, r) => p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+let ziehen = false, klickTaste = null;
+cv.addEventListener('pointerdown', e => {
+  const p = stelle(e); cv.focus();
+  if (drin(p, RST)) { reset(); return; }
+  if (drin(p, POTI)) { ziehen = true; cv.setPointerCapture(e.pointerId); potiSetzen(potiAusX(p.x)); return; }
+  TASTER.forEach(([, , bit], i) => { if (drin(p, { x: BTN_X0 + i * (BTN_W + 4), y: BTN_Y0, w: BTN_W, h: BTN_H })) { klickTaste = bit; taste(bit, true); cv.setPointerCapture(e.pointerId); } });
+});
+cv.addEventListener('pointermove', e => { if (ziehen) potiSetzen(potiAusX(stelle(e).x)); });
+const loslassen = () => { ziehen = false; if (klickTaste !== null) { taste(klickTaste, false); klickTaste = null; } };
+cv.addEventListener('pointerup', loslassen); cv.addEventListener('pointercancel', loslassen);
+cv.addEventListener('wheel', e => { e.preventDefault(); potiSetzen(poti + (e.deltaY < 0 ? 1 : -1) * POTI_SCHRITT); }, { passive: false });
+
+const KEYS = { '1': 0, '2': 1, '3': 2, '4': 3, ArrowRight: 0, ArrowLeft: 1, ArrowDown: 2, ArrowUp: 3 };
+const imEditor = e => e.target.id === 'code' || e.target.tagName === 'SELECT';
+document.addEventListener('keydown', e => {
+  if (imEditor(e)) return;
+  if (e.key in KEYS) { e.preventDefault(); taste(KEYS[e.key], true); }
+  else if (e.key === '+' || e.key === '-') { e.preventDefault(); potiTasten.add(e.key); }
+  else if ((e.key === 'r' || e.key === 'R') && !e.repeat && !e.ctrlKey && !e.metaKey) reset();
+});
+document.addEventListener('keyup', e => {
+  if (e.key in KEYS) taste(KEYS[e.key], false);
+  if (e.key === '+' || e.key === '-') potiTasten.delete(e.key);
+});
+window.addEventListener('blur', () => { gedrueckt.forEach(b => taste(b, false)); potiTasten.clear(); });
+
+/* ---------- Übersetzen, starten, Reset ---------- */
+function meldung(t, fehler) { $('meldung').textContent = t; $('meldung').className = fehler ? 'fehler' : ''; }
+function stoppen() { if (lauf) { eeprom = lauf.eeprom(); lauf.stopp(); } lauf = null; window.__lauf = null; $('stopp').disabled = true; }
+function los() {
+  if (!wasm || !MEGASIM.jspi) return;
+  const l = lauf = window.__lauf = MEGASIM.starten(wasm, { eeprom });
+  l.poti(poti); gedrueckt.forEach(b => l.taste(b, true));
+  $('stopp').disabled = false;
+  $('titel').textContent = 'megasim-web ' + MEGASIM.version + ' — ' + name;
+  l.fertig.then(e => { if (lauf !== l) return; if (e.fehler) meldung(e.fehler, true); else if (e.beendet) meldung('Das Programm ist beendet: main hat zurückgegeben.'); });
+}
+/* Wie RESET in megasim: Programm von vorn, globale Variablen neu, EEPROM bleibt */
+function reset() { if (!wasm) return; stoppen(); los(); }
+
+Object.keys(BEISPIELE).forEach(n => $('beispiel').append(new Option(n, n)));
+/* Aufruf aus der Doku: simulator.html#beispiel=display_draw_rect waehlt das Beispiel und startet es */
+function ausAdresse() {
+  const n = new URLSearchParams(location.hash.slice(1)).get('beispiel');
+  if (!n || !BEISPIELE[n]) return false;
+  $('beispiel').value = n; $('code').value = BEISPIELE[n];
+  return true;
+}
+const mitBeispiel = ausAdresse();
+if (!mitBeispiel && BEISPIELE.start_hallo) { $('beispiel').value = 'start_hallo'; $('code').value = BEISPIELE.start_hallo; }
+$('beispiel').addEventListener('change', () => {
+  $('code').value = BEISPIELE[$('beispiel').value];
+  history.replaceState(null, '', '#beispiel=' + encodeURIComponent($('beispiel').value));
+});
+window.addEventListener('hashchange', () => { if (ausAdresse()) $('start').click(); });
+$('stopp').addEventListener('click', stoppen);
+$('start').addEventListener('click', () => {
+  stoppen(); meldung('Übersetze …');
+  setTimeout(() => {
+    const r = MEGASIM.uebersetzen({ 'main.c': $('code').value });
+    window.__ergebnis = r;
+    if (!r.ok) { wasm = null; meldung('Fehler beim Übersetzen:\n' + r.fehler, true); return; }
+    meldung('Übersetzt in ' + r.ms + ' ms, Programm ' + Math.round(r.wasm.length / 1024) + ' KB.');
+    wasm = r.wasm;
+    name = BEISPIELE[$('beispiel').value] === $('code').value ? $('beispiel').value : 'main.c';
+    los(); cv.focus();
+  }, 20);
+});
+if (mitBeispiel) $('start').click();
+</script>
+</body>
+</html>

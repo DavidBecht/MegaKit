@@ -161,6 +161,15 @@ megasim.exe "C:\Pfad\zum\Projekt" --scale 6 --fps 30
 megasim.exe --version
 ```
 
+### Im Browser: megasim-web
+
+`megasim-web.html` aus dem Release ist derselbe Simulator als einzelne Seite: Doppelklick, C-Code eintippen oder ein Beispiel wählen, „Übersetzen und starten“. Ohne Installation, ohne Internet, in Chrome oder Edge ab Version 137, auch auf Macs und Chromebooks. Das Fenster sieht aus wie megasim und wird gleich bedient: Tasten 1–4 oder Pfeile für S0 bis S3 (auch per Klick), R oder RESET für einen Neustart mit erhaltenem EEPROM, Poti mit Mausrad, + und − oder auf dem Balken. Wie in megasim wirkt ein Taster nur, wenn sein Pin Eingang mit Pull-up ist.
+
+- Übersetzt wird mit [xcc](https://github.com/tyfkda/xcc), einem kleinen C-Compiler, der selbst als WebAssembly in der Seite steckt. megalib und die Nachbildung der Hardware sind dieselben wie in megasim.
+- Die Zeit ist **virtuell**: `_delay_ms` stimmt genau, jeder Schleifendurchlauf zählt 1 µs, Timer-Interrupts kommen auf den Takt genau. Derselbe Ablauf ergibt deshalb immer dasselbe Bild. Animationen laufen etwas anders schnell als in megasim, das in Echtzeit läuft.
+- `megasim-web.js` ist der Simulator ohne Seite, zum Einbauen in andere Programme (etwa Prüfungen). Die Schnittstelle steht am Anfang von `megasim/web/megasim_web.js`.
+- Grenzen wie bei megasim, dazu: Ton ist nicht zu hören, `_Static_assert` prüft xcc nicht (avr-gcc und megasim schon).
+
 ---
 
 ## 4. megalib: die Bibliothek
@@ -441,6 +450,17 @@ python template/build_template.py --version 1.2.0 --pruefen
 
 Das Skript nimmt die Bibliothek aus `megalib/megalib/`, die Startdatei `template/main.c` und die Compiler-Einstellungen aus `megalib/MegaLib.cproj`. Mit `--pruefen` wird das fertige Template zusätzlich mit `avr-gcc` für den ATmega16 übersetzt.
 
+### megasim-web (Browser)
+
+Läuft unter Linux oder unter Windows in WSL und braucht `git`, `make`, `gcc` sowie Node.js für die Tests:
+
+```
+wsl python3 megasim/web/bau.py                  # Ergebnis: megasim/web/dist/megasim-web.js und .html
+node megasim/web/tests/test_web.js              # Doku-Beispiele gegen die Bilder aus megasim, Timer, Tasten …
+```
+
+`bau.py` holt xcc im festen Stand (`XCC_COMMIT`) und baut in `~/.cache/megasim-web`, nicht im Repository. Den Browser-Test (`tests/test_browser.js`, Chrome und Edge) gibt es nur lokal, er braucht Playwright.
+
 ### Doku-Seite
 
 ```
@@ -448,6 +468,9 @@ python docs/build_docs.py                    # Seite nach docs/site/ bauen
 python docs/build_docs.py --pruefen          # jedes Beispiel mit avr-gcc uebersetzen
 python docs/build_docs.py --bilder           # Bilder der Beispiele neu aufnehmen
 python docs/build_docs.py --bilder display_draw_rect   # nur eines davon
+python docs/build_docs.py --simulator megasim/web/dist/megasim-web.html
+                                             # mit Browser-Simulator: simulator.html und an jedem
+                                             # Beispiel "Im Simulator ausprobieren"
 ```
 
 `docs/site/index.html` lässt sich direkt im Browser öffnen, auch ohne Server.

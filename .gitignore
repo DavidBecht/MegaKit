@@ -30,6 +30,8 @@
 /megasim/winlibs/
 # Testprogramm, wird von run_tests.py bei jedem Lauf neu gebaut
 /megasim/tests/megalib_test.exe
+# Browser-Simulator: Ergebnis von megasim/web/bau.py (gebaut wird in ~/.cache/megasim-web)
+/megasim/web/dist/
 
 # ---- megasound: PyInstaller-Output von build.py ----
 /megasound/build/

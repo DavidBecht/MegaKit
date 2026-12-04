@@ -21,6 +21,8 @@
 #
 # Die Beispielbilder liegen fertig im Repository (docs/bilder/). Sie werden
 # unter Windows mit dem Simulator erzeugt:  python docs/build_docs.py --bilder
+#
+# Dazu kommt der Browser-Simulator (megasim/web) als simulator.html.
 
 name: Doku-Seite
 
@@ -33,10 +35,16 @@ on:
       - ".github/workflows/pages.yml"
       - "megasim/sim.py"            # Versions-Commit von release.py
       - "megasound/megasound.py"    # dito
+      - "megasim/web/**"            # Browser-Simulator (simulator.html)
+      - "megasim/fake_avr/**"
+      - "megasim/fake_src/**"
   pull_request:
     paths:
       - "megalib/megalib/**"
       - "docs/**"
+      - "megasim/web/**"
+      - "megasim/fake_avr/**"
+      - "megasim/fake_src/**"
   workflow_dispatch:
 
 permissions:
@@ -67,10 +75,20 @@ jobs:
         run: |
           letzter=$(git describe --tags --abbrev=0 2>/dev/null || echo "")
           echo "wert=${letzter:-Entwicklungsstand}" >> "$GITHUB_OUTPUT"
+      # Der Simulator im Browser: simulator.html, an jedem Beispiel ein Knopf
+      # "Im Simulator ausprobieren". Die Tests vergleichen die Beispiele mit
+      # den Bildern aus megasim; schlaegt einer fehl, wird nichts veroeffentlicht.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Browser-Simulator bauen und testen
+        run: |
+          python megasim/web/bau.py --version "${{ steps.version.outputs.wert }}"
+          node megasim/web/tests/test_web.js
       # --pruefen uebersetzt jedes Beispiel der Seite mit avr-gcc fuer den
       # ATmega16. Schlaegt eines fehl, wird nichts veroeffentlicht.
       - name: Seite bauen und Beispiele uebersetzen
-        run: python docs/build_docs.py --version "${{ steps.version.outputs.wert }}" --pruefen
+        run: python docs/build_docs.py --version "${{ steps.version.outputs.wert }}" --pruefen --simulator megasim/web/dist/megasim-web.html
       - name: Vollstaendigkeit melden
         run: |
           bilder=$(ls docs/bilder/*.png 2>/dev/null | wc -l)
