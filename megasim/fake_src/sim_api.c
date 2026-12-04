@@ -3,6 +3,11 @@
 #include <string.h>
 #include "sim_api.h"
 
+/* Diese Datei gilt fuer beide Simulatoren: megasim (Windows-DLL) und den
+   Browser-Simulator unter megasim/web (WebAssembly, mit -DSIM_WEB uebersetzt).
+   Nur die Wartezeiten unterscheiden sich, im Browser stehen sie in
+   megasim/web/sim_web.c. */
+#ifndef SIM_WEB
 /* ---- Zeitfunktionen aus kernel32 ----
    Statt windows.h einzubinden, werden die drei benoetigten Funktionen hier
    selbst deklariert. windows.h zieht rund 250 weitere Header nach, die die
@@ -13,6 +18,7 @@ typedef int64_t zaehler_t;          /* LARGE_INTEGER, nur QuadPart genutzt */
 __declspec(dllimport) void __stdcall Sleep(unsigned long ms);
 __declspec(dllimport) int  __stdcall QueryPerformanceCounter(zaehler_t *wert);
 __declspec(dllimport) int  __stdcall QueryPerformanceFrequency(zaehler_t *wert);
+#endif
 
 /* ---- Framebuffer ---- */
 volatile uint8_t sim_framebuffer[8][128] = {{0}};
@@ -196,6 +202,7 @@ void sim_call_isr(const char *name)
     }
 }
 
+#ifndef SIM_WEB
 /* ---- Delays: echte Wartezeit, damit Animationen wie auf der Hardware laufen ----
    Ohne Warten laeuft z.B. eine _delay_ms(80)-Animation mit CPU-Vollgas und der
    Renderer sieht nur zufaellige Zwischenzustaende. */
@@ -244,6 +251,7 @@ void sim_delay_us(uint32_t us)
         QueryPerformanceCounter(&now);
     } while (now - start < ticks);
 }
+#endif /* SIM_WEB */
 
 /* ---- Soft-Reset: Framebuffer + Register, ISR-Tabelle bleibt erhalten ---- */
 void sim_soft_reset(void)

@@ -38,7 +38,7 @@ SEITE = """<!DOCTYPE html>
            autocomplete="off" spellcheck="false" aria-label="Funktion suchen">
   </div>
   <nav class="kopf-links">
-    <a href="{repo}" target="_blank" rel="noopener">GitHub</a>
+    {simulator}<a href="{repo}" target="_blank" rel="noopener">GitHub</a>
     <button id="thema" title="Hell oder dunkel" aria-label="Darstellung wechseln">&#9681;</button>
   </nav>
 </header>
@@ -317,7 +317,14 @@ pre.code a.l:hover { text-decoration: underline; }
   padding: 7px 13px; font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: .05em; color: var(--akzent); background: var(--akzent-schwach);
   border-bottom: 1px solid var(--rand);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
 }
+/* Knopf zum Browser-Simulator (nur mit build_docs.py --simulator) */
+.ausprobieren {
+  text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 12.5px; white-space: nowrap;
+  color: #fff; background: #1e50dc; border-radius: 6px; padding: 3px 10px; text-decoration: none;
+}
+.ausprobieren:hover { background: #2f62ee; }
 .beispiel-inhalt { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; padding: 13px; align-items: start; }
 .beispiel-inhalt pre.code { margin: 0; background: var(--flaeche); }
 .schirm { margin: 0; display: flex; flex-direction: column; gap: 6px; align-items: center; }
