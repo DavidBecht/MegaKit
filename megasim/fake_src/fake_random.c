@@ -11,6 +11,11 @@ void random_init(void)
     srand((unsigned int)time(NULL));
 }
 
+void random_init_fixed_seed(uint16_t seed)
+{
+    srand(seed);
+}
+
 uint8_t random_uint8_range(uint8_t start_inclusive, uint8_t stop_exclusive)
 {
     uint8_t low, high;

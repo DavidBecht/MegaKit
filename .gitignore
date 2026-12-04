@@ -32,6 +32,8 @@
 /megasim/tests/megalib_test.exe
 # Browser-Simulator: Ergebnis von megasim/web/bau.py (gebaut wird in ~/.cache/megasim-web)
 /megasim/web/dist/
+/megasim/web/editor/node_modules/
+/megasim/web/editor/dist/
 
 # ---- megasound: PyInstaller-Output von build.py ----
 /megasound/build/

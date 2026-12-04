@@ -14,7 +14,11 @@ Schritte:
   2. wcc uebersetzt sich selbst: cc.wasm, der Compiler fuer den Browser.
   3. Compiler, Header, C-Bibliothek, megalib, fake_avr, fake_src und die
      Dateien hier in megasim_web.js einsetzen -> dist/megasim-web.js.
-     Dazu seite.html mit den Doku-Beispielen -> dist/megasim-web.html.
+     Dazu die Vorschlagsliste fuer die Code-Vervollstaendigung (vorschlaege.py).
+  4. Den Editor (editor/, CodeMirror) mit npm und esbuild buendeln und mit
+     seite.html und den Doku-Beispielen -> dist/megasim-web.html.
+     Ohne npm (etwa in WSL) wird ein schon gebautes editor/dist/editor.js
+     genommen: unter Windows vorher  cd megasim/web/editor && npm ci && npm run bau
 
 Gebaut wird in ~/.cache/megasim-web (oder MEGASIM_WEB_BUILD), nicht im Repository.
 Die C-Bibliothek wird nicht als Archiv (.a) gelinkt, sondern als einzelne
@@ -29,6 +33,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import vorschlaege
 
 XCC_REPO = "https://github.com/tyfkda/xcc.git"
 XCC_COMMIT = "761375d2841ec3648dd3d53dd6a3b9a2f9e2eb55"   # 28.11.2026
@@ -125,6 +131,23 @@ def einpacken(cc, libc):
     return daten
 
 
+def editor_bauen():
+    """CodeMirror-Editor buendeln -> editor/dist/editor.js (window.MEGASIM_EDITOR)."""
+    ordner = os.path.join(HIER, "editor")
+    fertig = os.path.join(ordner, "dist", "editor.js")
+    if shutil.which("npm"):
+        if not os.path.isdir(os.path.join(ordner, "node_modules")):
+            lauf(["npm", "ci", "--no-audit", "--no-fund"], cwd=ordner)
+        lauf(["npm", "run", "--silent", "bau"], cwd=ordner)
+    elif os.path.isfile(fertig):
+        print("[bau] npm fehlt, nehme das schon gebaute editor/dist/editor.js")
+    else:
+        abbruch("npm fehlt fuer den Editor. Unter Windows vorher bauen: "
+                "cd megasim/web/editor && npm ci && npm run bau")
+    with open(fertig, encoding="utf-8") as f:
+        return f.read()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Baut den MEGACARD-Simulator fuer den Browser")
     parser.add_argument("--version", default=None, help="Versionsnummer (Standard: dev-<commit>)")
@@ -146,7 +169,9 @@ def main():
 
     with open(os.path.join(HIER, "megasim_web.js"), encoding="utf-8") as f:
         js = f.read()
+    liste = vorschlaege.erzeugen()
     for marke, wert in (("/*@@DATEN@@*/{}", json.dumps(daten, separators=(",", ":"))),
+                        ("/*@@VORSCHLAEGE@@*/[]", json.dumps(liste, ensure_ascii=False, separators=(",", ":"))),
                         ("@@VERSION@@", version), ("@@MEGALIB@@", megalib_version())):
         if marke not in js:
             abbruch(f"Marke {marke} fehlt in megasim_web.js")
@@ -155,6 +180,7 @@ def main():
             f"   Enthaelt xcc (https://github.com/tyfkda/xcc, MIT-Lizenz, Stand {XCC_COMMIT[:12]}). */\n")
     js = kopf + js
 
+    editor = editor_bauen()
     beispiele = {}
     for p in sorted(glob.glob(os.path.join(BEISPIELE, "*.c"))):
         with open(p, encoding="utf-8") as f:
@@ -163,6 +189,7 @@ def main():
         seite = f.read()
     seite = (seite.replace("@@VERSION@@", version)
              .replace("/*@@BEISPIELE@@*/{}", json.dumps(beispiele).replace("<", "\\u003c"))
+             .replace("<!--@@EDITOR@@-->", "<script>\n" + editor.replace("</script", "<\\/script") + "\n</script>")
              .replace("<!--@@SIMULATOR@@-->", "<script>\n" + js.replace("</script", "<\\/script") + "\n</script>"))
 
     os.makedirs(DIST, exist_ok=True)
@@ -170,7 +197,7 @@ def main():
         f.write(js)
     with open(os.path.join(DIST, "megasim-web.html"), "w", encoding="utf-8") as f:
         f.write(seite)
-    print(f"[bau] megasim-web {version}: {len(daten)} Dateien, "
+    print(f"[bau] megasim-web {version}: {len(daten)} Dateien, {len(liste)} Vorschlaege, "
           f"megasim-web.js {len(js) // 1024} KB, megasim-web.html {len(seite) // 1024} KB")
 
 

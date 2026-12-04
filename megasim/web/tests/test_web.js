@@ -151,5 +151,43 @@ fall('Endlose Rekursion: Absturz statt Hänger', () => {
   pruefe('Endlose Rekursion: Absturz statt Hänger', !!e.fehler, e.fehler);
 });
 
-console.log(`\n${gesamt} Tests, ${gesamt - fehler} bestanden, ${fehler} fehlgeschlagen`);
-process.exit(fehler ? 1 : 0);
+/* ---------- Code-Vervollstaendigung und Parameterhilfe ---------- */
+console.log('\n# Vorschläge und Parameterhilfe');
+fall('Jeden Vorschlag gibt es wirklich', () => {
+  /* Alle Header einbinden und jeden Namen verwenden: Einen Namen, den es nicht (mehr) gibt, meldet der Compiler */
+  const E = M.eintraege, art = a => E.filter(e => e.a === a).map(e => e.n);
+  const code = art('header').map(h => h.startsWith('megalib/') ? `#include "${h}"` : `#include <${h}>`).join('\n') + '\nint main(void)\n{\n'
+    + art('funktion').map(n => `\t(void)&${n};`).join('\n') + '\n'
+    + [...art('register'), ...art('bit'), ...art('konstante'), ...art('wert')].map(n => `\t(void)(${n});`).join('\n') + '\n'
+    + art('typ').map((n, i) => `\t${n} *t${i} = 0; (void)t${i};`).join('\n') + '\n\treturn 0;\n}\n';
+  const r = M.uebersetzen({ 'main.c': code });
+  pruefe('Jeden Vorschlag gibt es wirklich', r.ok, r.ok ? E.length + ' Einträge' : r.fehler.split('\n').slice(0, 3).join(' / '));
+});
+async function vorschlaege() {
+  const code = 'static uint8_t zaehler;\nvoid zeichne_ball(uint8_t x, uint8_t y) { }\nint main(void)\n{\n\tdisplay_draw_rect(1, 2, \n\tFONT_SIZE_\n\tzei\n\t// disp\n\tADCSRA |= (1 << ADS\n}\n';
+  const z = code.split('\n'), am = zeile => [code, zeile, z[zeile - 1].length];
+  const namen = async zeile => (await M.vorschlag(...am(zeile))).map(v => v[0]);
+  let n = await namen(6);
+  pruefe('Vorschlag: Enum-Werte der megalib', n.includes('FONT_SIZE_2X') && n.every(x => /^FONT_SIZE_/i.test(x)), n.join(' '));
+  n = await namen(7);
+  pruefe('Vorschlag: eigene Funktion', n.includes('zeichne_ball'), n.join(' '));
+  pruefe('Vorschlag: nicht im Kommentar', (await namen(8)).length === 0);
+  n = await namen(9);
+  pruefe('Vorschlag: Bit eines Registers', n.includes('ADSC'), n.join(' '));
+  const d = (await M.vorschlag(...am(9))).find(v => v[0] === 'ADSC');
+  pruefe('Vorschlag mit Beschreibung und Header', /Wandlung/.test(d[3]) && /avr\/io\.h/.test(d[3]), d[3].replace('\n', ' · '));
+  n = (await M.vorschlag('#include <', 1, 10)).map(v => v[0]);
+  const m = (await M.vorschlag('#include "meg', 1, 13)).map(v => v[0]);
+  pruefe('Vorschlag: Header nach #include < bzw. "', n.includes('util/delay.h') && !n.some(h => h.startsWith('megalib/'))
+    && m.includes('megalib/display/display_draw.h') && !m.includes('util/delay.h'), `< ${n.length}, " ${m.length}`);
+  let s = await M.signatur(...am(5));
+  pruefe('Parameterhilfe: megalib mit Beschreibung', s && s.name === 'display_draw_rect' && s.aktiv === 2 && /Breite/.test(s.beschreibung[2]), s && s.params[s.aktiv] + ': ' + s.beschreibung[s.aktiv]);
+  s = await M.signatur('void f(int a, int b);\nint main(void){ f(g(1, 2), ', 2, 26);
+  pruefe('Parameterhilfe: eigene Funktion, verschachtelt', s && s.name === 'f' && s.aktiv === 1, JSON.stringify(s));
+  pruefe('Parameterhilfe: nicht bei if (', await M.signatur('if (a', 1, 5) === null);
+}
+
+vorschlaege().catch(x => pruefe('Vorschläge', false, 'Abbruch: ' + x.message)).then(() => {
+  console.log(`\n${gesamt} Tests, ${gesamt - fehler} bestanden, ${fehler} fehlgeschlagen`);
+  process.exit(fehler ? 1 : 0);
+});

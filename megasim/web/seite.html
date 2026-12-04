@@ -14,6 +14,8 @@
   h1 { font-size: 19px; margin: 0; }
   .leise { color: var(--leise); font-size: 12.5px; }
   .karte { background: var(--fl); border: 1px solid var(--rand); border-radius: 6px; padding: 12px; display: grid; gap: 10px; }
+  #editor .cm-editor { height: 520px; }
+  #editor .cm-tooltip-autocomplete ul { font: 12.5px Consolas, ui-monospace, monospace !important; }
   textarea { width: 100%; height: 520px; font: 13px/1.45 Consolas, ui-monospace, monospace; tab-size: 4; background: #0e0e0e; color: var(--text); border: 1px solid var(--rand); border-radius: 4px; padding: 8px; resize: vertical; }
   .zeile { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   button, select { font: inherit; padding: 5px 12px; border-radius: 4px; border: 1px solid #3a3a3a; background: #2a2a2a; color: var(--text); cursor: pointer; }
@@ -43,7 +45,9 @@
       <button class="voll" id="start" type="button">Übersetzen und starten</button>
       <button id="stopp" type="button" disabled>Stopp</button>
     </div>
-    <textarea id="code" spellcheck="false" aria-label="main.c"></textarea>
+    <div id="editor"></div>
+    <textarea id="code" spellcheck="false" aria-label="main.c" hidden></textarea>
+    <p class="leise" id="editor-hilfe">Strg+Leertaste: Vorschläge (megalib, Register, eigene Namen). In den Klammern eines Aufrufs stehen die Parameter darüber, mit der Maus auf einem Namen seine Beschreibung. Fehler werden beim Tippen rot unterstrichen.</p>
     <pre id="meldung" role="status"></pre>
   </section>
   <section aria-label="Simulator">
@@ -57,6 +61,7 @@
 </main>
 <!-- Vorlage: bau.py setzt hier den Simulator und unten die Doku-Beispiele ein
      und schreibt das Ergebnis nach dist/megasim-web.html. -->
+<!--@@EDITOR@@-->
 <!--@@SIMULATOR@@-->
 <script>
 'use strict';
@@ -73,6 +78,31 @@ $('megalib').textContent = MEGASIM.megalib;
 $('hinweis').textContent = MEGASIM.jspi
   ? 'Die Zeit ist virtuell: _delay_ms stimmt genau, jeder Schleifendurchlauf zählt 1 µs. Animationen laufen deshalb etwas anders schnell als in megasim.exe. Ton ist nicht zu hören.'
   : 'Dieser Browser kann Programme übersetzen, aber nicht laufen lassen. Bitte Chrome oder Edge ab Version 137 verwenden.';
+
+/* ---------- Editor: CodeMirror mit Vorschlaegen aus MEGASIM, ohne gebauten Editor ein Textfeld ---------- */
+const HILFE = {};
+MEGASIM.eintraege.forEach(e => { if (e.a !== 'wort' && e.a !== 'header') HILFE[e.n] = e; });
+const ed = window.__editor = typeof MEGASIM_EDITOR !== 'undefined'
+  ? MEGASIM_EDITOR.erstellen($('editor'), { label: 'main.c', vorschlag: MEGASIM.vorschlag, signatur: MEGASIM.signatur, hilfe: n => HILFE[n] || null, aendern: spaeterPruefen })
+  : (() => {
+      $('code').hidden = false; $('editor-hilfe').hidden = true;
+      return { text: () => $('code').value, setzen: t => { $('code').value = t; }, fokus: () => $('code').focus(), fehler: () => {} };
+    })();
+/* Nur Fehler in main.c markieren; Meldungen aus Headern stehen unten im Text */
+function markieren(r) { ed.fehler(r && !r.ok ? r.meldungen.filter(m => /(^|\/)main\.c$/.test(m.datei)) : []); }
+/* Beim Tippen still uebersetzen, eine Sekunde nach dem letzten Tastendruck. Laeuft das Uebersetzen
+   laenger als eine halbe Sekunde (langsamer Rechner), unterbleibt das, damit das Tippen nicht stockt. */
+let pruefUhr = null, pruefDauer = 0;
+function spaeterPruefen() {
+  clearTimeout(pruefUhr);
+  if (pruefDauer > 500) return;
+  pruefUhr = setTimeout(() => {
+    const t0 = performance.now(), r = MEGASIM.uebersetzen({ 'main.c': ed.text() });
+    pruefDauer = performance.now() - t0;
+    markieren(r);
+    if (r.ok && $('meldung').className === 'fehler' && !lauf) meldung('Keine Fehler mehr. „Übersetzen und starten“ startet das Programm.');
+  }, 1000);
+}
 
 /* ---------- Aussehen wie sim.py (render_oled, render_panel), Skalierung 4 ---------- */
 const S = 4, RAND = 4, OLED_W = 128, OLED_H = 64;
@@ -177,7 +207,7 @@ cv.addEventListener('pointerup', loslassen); cv.addEventListener('pointercancel'
 cv.addEventListener('wheel', e => { e.preventDefault(); potiSetzen(poti + (e.deltaY < 0 ? 1 : -1) * POTI_SCHRITT); }, { passive: false });
 
 const KEYS = { '1': 0, '2': 1, '3': 2, '4': 3, ArrowRight: 0, ArrowLeft: 1, ArrowDown: 2, ArrowUp: 3 };
-const imEditor = e => e.target.id === 'code' || e.target.tagName === 'SELECT';
+const imEditor = e => e.target.id === 'code' || e.target.tagName === 'SELECT' || !!e.target.closest('.cm-editor');
 document.addEventListener('keydown', e => {
   if (imEditor(e)) return;
   if (e.key in KEYS) { e.preventDefault(); taste(KEYS[e.key], true); }
@@ -209,13 +239,13 @@ Object.keys(BEISPIELE).forEach(n => $('beispiel').append(new Option(n, n)));
 function ausAdresse() {
   const n = new URLSearchParams(location.hash.slice(1)).get('beispiel');
   if (!n || !BEISPIELE[n]) return false;
-  $('beispiel').value = n; $('code').value = BEISPIELE[n];
+  $('beispiel').value = n; ed.setzen(BEISPIELE[n]);
   return true;
 }
 const mitBeispiel = ausAdresse();
-if (!mitBeispiel && BEISPIELE.start_hallo) { $('beispiel').value = 'start_hallo'; $('code').value = BEISPIELE.start_hallo; }
+if (!mitBeispiel && BEISPIELE.start_hallo) { $('beispiel').value = 'start_hallo'; ed.setzen(BEISPIELE.start_hallo); }
 $('beispiel').addEventListener('change', () => {
-  $('code').value = BEISPIELE[$('beispiel').value];
+  ed.setzen(BEISPIELE[$('beispiel').value]);
   history.replaceState(null, '', '#beispiel=' + encodeURIComponent($('beispiel').value));
 });
 window.addEventListener('hashchange', () => { if (ausAdresse()) $('start').click(); });
@@ -223,12 +253,14 @@ $('stopp').addEventListener('click', stoppen);
 $('start').addEventListener('click', () => {
   stoppen(); meldung('Übersetze …');
   setTimeout(() => {
-    const r = MEGASIM.uebersetzen({ 'main.c': $('code').value });
+    clearTimeout(pruefUhr);
+    const r = MEGASIM.uebersetzen({ 'main.c': ed.text() });
     window.__ergebnis = r;
+    markieren(r);
     if (!r.ok) { wasm = null; meldung('Fehler beim Übersetzen:\n' + r.fehler, true); return; }
     meldung('Übersetzt in ' + r.ms + ' ms, Programm ' + Math.round(r.wasm.length / 1024) + ' KB.');
     wasm = r.wasm;
-    name = BEISPIELE[$('beispiel').value] === $('code').value ? $('beispiel').value : 'main.c';
+    name = BEISPIELE[$('beispiel').value] === ed.text() ? $('beispiel').value : 'main.c';
     los(); cv.focus();
   }, 20);
 });
