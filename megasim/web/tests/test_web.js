@@ -151,6 +151,23 @@ fall('Endlose Rekursion: Absturz statt Hänger', () => {
   pruefe('Endlose Rekursion: Absturz statt Hänger', !!e.fehler, e.fehler);
 });
 
+/* ---------- Demos aus megalib/demos: Projekte mit mehreren Dateien ---------- */
+console.log('\n# Demos (mehrere Dateien)');
+const DEMOS = JSON.parse(fs.readFileSync(path.join(path.dirname(require.resolve(path.resolve(process.argv[2] || path.join(__dirname, '../dist/megasim-web.js')))), 'demos.json'), 'utf8'));
+pruefe('Demos eingepackt', DEMOS.traffic_racer && Object.keys(DEMOS.traffic_racer.dateien).length >= 5, Object.keys(DEMOS).join(', '));
+Object.keys(DEMOS).forEach(n => fall('Demo ' + n, () => {
+  const r = M.uebersetzen(DEMOS[n].dateien);
+  if (!r.ok) return pruefe('Demo ' + n, false, r.fehler.split('\n')[0]);
+  const e = M.ablauf(r.wasm, { bis: 2 });
+  pruefe('Demo ' + n, !e.fehler && leuchtet(e.bild) > 50, (e.fehler || leuchtet(e.bild) + ' Pixel nach 2 s') + ', ' + Object.keys(DEMOS[n].dateien).length + ' Dateien');
+}));
+fall('Fehler in einer anderen Datei nennt die Datei', () => {
+  const d = Object.assign({}, DEMOS.traffic_racer.dateien), n = 'demos/traffic_racer/traffic_racer.c';
+  d[n] = d[n].replace(/\n?$/, '\nint kaputt = ;\n');
+  const zeile = d[n].split('\n').length - 1, r = M.uebersetzen(d);
+  pruefe('Fehler in einer anderen Datei nennt die Datei', !r.ok && r.meldungen.length && r.meldungen[0].datei === n && r.meldungen[0].zeile === zeile, JSON.stringify(r.meldungen[0]));
+});
+
 /* ---------- Code-Vervollstaendigung und Parameterhilfe ---------- */
 console.log('\n# Vorschläge und Parameterhilfe');
 fall('Jeden Vorschlag gibt es wirklich', () => {
@@ -185,6 +202,16 @@ async function vorschlaege() {
   s = await M.signatur('void f(int a, int b);\nint main(void){ f(g(1, 2), ', 2, 26);
   pruefe('Parameterhilfe: eigene Funktion, verschachtelt', s && s.name === 'f' && s.aktiv === 1, JSON.stringify(s));
   pruefe('Parameterhilfe: nicht bei if (', await M.signatur('if (a', 1, 5) === null);
+
+  /* Mehrere Dateien: was in den anderen steht, kennt auch die gerade bearbeitete */
+  const andere = { 'spiel/spiel.h': '#ifndef SPIEL_H_\n#define SPIEL_H_\n#include <stdint.h>\nvoid spiel_zeichnen(uint8_t x, uint8_t y, uint8_t farbe);\nextern uint8_t spiel_punkte;\n#endif\n',
+    'spiel/spiel.c': '#include "spiel.h"\nuint8_t spiel_punkte;\nvoid spiel_zeichnen(uint8_t x, uint8_t y, uint8_t farbe) { }\nstatic const uint8_t tabelle_gross[] = { 1, 2 };\n' };
+  const v = await M.vorschlag('int main(void)\n{\n\tspiel_', 3, 7, andere), vn = v.map(x => x[0]);
+  pruefe('Vorschlag aus anderen Dateien', vn.includes('spiel_zeichnen') && vn.includes('spiel_punkte') && !vn.includes('SPIEL_H_'),
+    v.map(x => x[0] + (x[3] ? ' (' + x[3] + ')' : '')).join(', '));
+  pruefe('Namen aus .c-Dateien nur als Funktionen', !(await M.vorschlag('tab', 1, 3, andere)).some(x => x[0] === 'tabelle_gross'));
+  s = await M.signatur('int main(void){ spiel_zeichnen(1, ', 1, 34, andere);
+  pruefe('Parameterhilfe aus anderer Datei', s && s.name === 'spiel_zeichnen' && s.aktiv === 1 && s.params[1] === 'uint8_t y', JSON.stringify(s && s.params));
 }
 
 vorschlaege().catch(x => pruefe('Vorschläge', false, 'Abbruch: ' + x.message)).then(() => {

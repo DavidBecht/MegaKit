@@ -60,7 +60,8 @@ async function starte(p, code) {
       p.on('pageerror', e => seitenfehler.push(e.message));
       await p.goto(SEITE);
       pruefe(z, 'JSPI', await p.evaluate(() => MEGASIM.jspi));
-      pruefe(z, '21 Beispiele', await p.locator('#beispiel option').count() === 21);
+      pruefe(z, '21 Beispiele und 5 Demos', await p.locator('#beispiel optgroup:first-child option').count() === 21 && await p.locator('#beispiel optgroup:last-child option').count() === 5);
+      pruefe(z, 'ein Beispiel: keine Reiter', await p.locator('#reiter').isHidden());
       await p.selectOption('#beispiel', 'display_draw_sprite_collides');
       const u = await starte(p, await p.evaluate(() => window.__editor.text()));
       pruefe(z, 'übersetzt', u.ok, u.ms + ' ms');
@@ -119,6 +120,26 @@ async function starte(p, code) {
       const hilfe = await p.$eval('.cm-hilfe', e => e.textContent).catch(() => '');
       pruefe(z, 'Beschreibung beim Zeigen', /Zeichnet ein Rechteck/.test(hilfe) && /#include "megalib/.test(hilfe), hilfe);
       if (BILDER) { await p.keyboard.type('\n\tdisplay_draw_'); await p.waitForTimeout(500); await p.locator('section.karte').screenshot({ path: path.join(BILDER, kanal + '_editor.png') }); }
+      /* Demo mit mehreren Dateien: Reiter, Start ueber die Adresse, Fehler in einer anderen Datei */
+      await p.evaluate(() => { window.__ergebnis = null; location.hash = 'beispiel=traffic_racer'; });
+      await p.waitForFunction(() => window.__ergebnis, null, { timeout: 30000 });
+      const reiter = await p.$$eval('#reiter button', l => l.map(b => b.textContent));
+      pruefe(z, 'Traffic Racer: 6 Reiter', reiter.length === 6 && reiter[0] === 'main.c', reiter.join(' '));
+      await warte(1500);
+      pruefe(z, 'Traffic Racer läuft', await p.evaluate(() => window.__ergebnis.ok) && await pixel(p) > 100, await pixel(p) + ' Pixel');
+      if (BILDER) await p.locator('main').screenshot({ path: path.join(BILDER, kanal + '_traffic_racer.png') });
+      await p.click('#reiter button[title="demos/traffic_racer/traffic_racer.c"]');
+      pruefe(z, 'Reiter wechselt die Datei', /traffic_racer_run/.test(await p.evaluate(() => window.__editor.text())));
+      await p.click('#reiter button[title="main.c"]');
+      pruefe(z, 'zurück: main.c unverändert', /traffic_racer_run\(\);/.test(await p.evaluate(() => window.__editor.text())));
+      const v = await p.evaluate(() => MEGASIM.vorschlag('x', 1, 1, {}).then(() => window.__editor.ansicht ? 'ok' : ''));
+      await p.click('#reiter button[title="demos/traffic_racer/traffic_racer.c"]');
+      await p.evaluate(() => { const v = window.__editor.ansicht; v.dispatch({ changes: { from: v.state.doc.length, insert: '\nint kaputt = ;\n' } }); });
+      await p.click('#reiter button[title="main.c"]');
+      await p.evaluate(() => { window.__ergebnis = null; }); await p.click('#start');
+      await p.waitForFunction(() => window.__ergebnis, null, { timeout: 30000 });
+      const zustand = await p.evaluate(() => ({ aktiv: document.querySelector('#reiter [aria-selected=true]').title, rot: [...document.querySelectorAll('#reiter .fehlerhaft')].map(b => b.title), strich: document.querySelectorAll('.cm-lintRange-error').length }));
+      pruefe(z, 'Fehler in anderer Datei: Reiter rot, dorthin gewechselt, unterstrichen', v === 'ok' && zustand.aktiv === 'demos/traffic_racer/traffic_racer.c' && zustand.rot.length === 1 && zustand.strich > 0, JSON.stringify(zustand));
       pruefe(z, 'keine Seitenfehler', !seitenfehler.length, seitenfehler.join(' / '));
       console.log(`${kanal} ${br.version()}: ${z.join(' | ')}`);
     } catch (e) { fehler++; console.log(`${kanal}: ABBRUCH ${e.message.split('\n')[0]}`); }

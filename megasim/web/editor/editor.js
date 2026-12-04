@@ -6,7 +6,7 @@
        vorschlag(code, zeile, spalte) -> Promise<[[name, typ, detail, info]]>,     z. B. MEGASIM.vorschlag
        signatur(code, zeile, spalte)  -> Promise<{name, params, aktiv, beschreibung, info}|null>,  MEGASIM.signatur
        hilfe(name) -> {n, s, b, h} | null                                          Hinweis beim Zeigen auf einen Namen
-   }) -> { text(), setzen(text), fokus(), fehler([{zeile, text}]), ansicht }
+   }) -> { text(), setzen(text), fokus(), fehler([{zeile, text}]), neu(text, nurLesen), zeigen(zustand), aktuell(), ansicht }
 
    Die Schnittstelle von vorschlag und signatur ist dieselbe wie im Python-Editor von SMUE. */
 import { EditorState, StateField, StateEffect } from '@codemirror/state';
@@ -167,12 +167,24 @@ export function erstellen(eltern, o) {
   if (o.hilfe) teile.push(hilfeHover(o.hilfe));
   teile.push(keymap.of([{ key: 'Tab', run: acceptCompletion }, ...closeBracketsKeymap, ...(o.vorschlag ? completionKeymap : []), ...historyKeymap, indentWithTab, ...defaultKeymap]));
   teile.push(EditorView.updateListener.of((u) => { if (u.docChanged && o.aendern) o.aendern(u.state.doc.toString()); }));
-  const ansicht = new EditorView({ parent: eltern, state: EditorState.create({ doc: o.text || '', extensions: teile }) });
+  if (o.nurLesen) teile.push(EditorState.readOnly.of(true));
+  const zustand = (text, nurLesen) => EditorState.create({ doc: text || '', extensions: nurLesen ? teile.concat(EditorState.readOnly.of(true)) : teile });
+  const ansicht = new EditorView({ parent: eltern, state: zustand(o.text) });
   return {
     ansicht,
     text: () => ansicht.state.doc.toString(),
     setzen: (text) => ansicht.dispatch({ changes: { from: 0, to: ansicht.state.doc.length, insert: text } }),
     fokus: () => ansicht.focus(),
+    /* Mehrere Dateien: je Datei ein eigener Zustand (Text, Rueckgaengig, Cursor).
+       neu(text, nurLesen) legt einen an, zeigen(z) zeigt ihn, aktuell() liefert den gezeigten */
+    neu: zustand,
+    zeigen: (z) => ansicht.setState(z),
+    aktuell: () => ansicht.state,
+    /* Cursor an den Anfang der Zeile setzen und sie in die Mitte holen */
+    gehe: (zeile) => {
+      const doc = ansicht.state.doc, z = doc.line(Math.max(1, Math.min(doc.lines, zeile)));
+      ansicht.dispatch({ selection: { anchor: z.from }, effects: EditorView.scrollIntoView(z.from, { y: 'center' }) });
+    },
     /* Fehler des Compilers als rote Wellenlinie unter der Zeile; [] loescht sie */
     fehler: (liste) => {
       const doc = ansicht.state.doc;

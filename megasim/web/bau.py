@@ -131,6 +131,48 @@ def einpacken(cc, libc):
     return daten
 
 
+DEMO_TITEL = {"traffic_racer": "Traffic Racer", "lama_demo": "Lama", "grafik_demo": "Grafik-Demo",
+              "selftest": "Selbsttest", "tontest": "Tontest"}
+
+
+def demos_lesen():
+    """Die Demos aus megalib/demos als Projekte mit mehreren Dateien.
+
+    Jede Demo hat eine Funktion name_run(), die megalib/main.c aufruft. Im Browser
+    bekommt sie ein kurzes main.c dazu; die Dateien liegen wie im Repository unter
+    demos/, damit ihre Includes ("../../megalib/...") passen. Nur Dateien, die git
+    kennt: Eigene, noch nicht eingecheckte Ordner kommen nicht in die Seite.
+    """
+    ordner = os.path.join(WURZEL, "megalib", "demos")
+    try:
+        aus = subprocess.run(["git", "ls-files", "-z", "--", "megalib/demos"], cwd=WURZEL,
+                             capture_output=True, check=True).stdout.decode("utf-8")
+        pfade = [os.path.join(WURZEL, p) for p in aus.split("\0") if p.endswith((".c", ".h"))]
+    except (OSError, subprocess.CalledProcessError):
+        abbruch("git ls-files fuer megalib/demos ging nicht")
+    gruppen = {}
+    for p in pfade:
+        rel = os.path.relpath(p, ordner).replace(os.sep, "/")
+        gruppen.setdefault(rel.split("/")[0] if "/" in rel else rel[:-2], []).append(rel)
+    demos = {}
+    for name, dateien in sorted(gruppen.items()):
+        projekt = {}
+        for rel in sorted(dateien):
+            with open(os.path.join(ordner, *rel.split("/")), encoding="utf-8") as f:
+                projekt["demos/" + rel] = f.read()
+        start = [m.group(1) for t in projekt.values()
+                 for m in re.finditer(r"^void\s+(\w+_run)\s*\(\s*void\s*\)\s*\{", t, re.M)]
+        if len(start) != 1:
+            print(f"[bau] Demo {name} ausgelassen: keine eindeutige Funktion ..._run(void)")
+            continue
+        titel = DEMO_TITEL.get(name, name)
+        projekt = {"main.c": (f"// Demo: {titel} (megalib/demos/{name})\n// Startet die Demo wie megalib/main.c.\n\n"
+                              f"void {start[0]}(void);\n\nint main(void)\n{{\n\t{start[0]}();\n\treturn 0;\n}}\n"),
+                   **projekt}
+        demos[name] = {"titel": titel, "dateien": projekt}
+    return demos
+
+
 def editor_bauen():
     """CodeMirror-Editor buendeln -> editor/dist/editor.js (window.MEGASIM_EDITOR)."""
     ordner = os.path.join(HIER, "editor")
@@ -185,10 +227,12 @@ def main():
     for p in sorted(glob.glob(os.path.join(BEISPIELE, "*.c"))):
         with open(p, encoding="utf-8") as f:
             beispiele[os.path.basename(p)[:-2]] = f.read()
+    demos = demos_lesen()
     with open(os.path.join(HIER, "seite.html"), encoding="utf-8") as f:
         seite = f.read()
     seite = (seite.replace("@@VERSION@@", version)
              .replace("/*@@BEISPIELE@@*/{}", json.dumps(beispiele).replace("<", "\\u003c"))
+             .replace("/*@@DEMOS@@*/{}", json.dumps(demos).replace("<", "\\u003c"))
              .replace("<!--@@EDITOR@@-->", "<script>\n" + editor.replace("</script", "<\\/script") + "\n</script>")
              .replace("<!--@@SIMULATOR@@-->", "<script>\n" + js.replace("</script", "<\\/script") + "\n</script>"))
 
@@ -197,7 +241,9 @@ def main():
         f.write(js)
     with open(os.path.join(DIST, "megasim-web.html"), "w", encoding="utf-8") as f:
         f.write(seite)
-    print(f"[bau] megasim-web {version}: {len(daten)} Dateien, {len(liste)} Vorschlaege, "
+    with open(os.path.join(DIST, "demos.json"), "w", encoding="utf-8") as f:   # fuer tests/test_web.js
+        json.dump(demos, f, ensure_ascii=False)
+    print(f"[bau] megasim-web {version}: {len(daten)} Dateien, {len(liste)} Vorschlaege, {len(demos)} Demos, "
           f"megasim-web.js {len(js) // 1024} KB, megasim-web.html {len(seite) // 1024} KB")
 
 

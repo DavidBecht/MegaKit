@@ -22,9 +22,10 @@
  *   fenster() = Zeichenflaeche von display_draw_init als { x, y, w, h } oder null.
  *   MEGASIM.jspi                                       kann der Browser starten()?
  *   MEGASIM.pixel(bild, x, y)                          ein Pixel des Bildspeichers
- *   MEGASIM.vorschlag(code, zeile, spalte)             Code-Vervollstaendigung (zeile ab 1, spalte ab 0)
+ *   MEGASIM.vorschlag(code, zeile, spalte, dateien)    Code-Vervollstaendigung (zeile ab 1, spalte ab 0)
  *       -> Promise<[[name, typ, detail, info]]>        typ wie bei CodeMirror: function, constant, keyword, ...
- *   MEGASIM.signatur(code, zeile, spalte)              Parameterhilfe in den Klammern eines Aufrufs
+ *       dateien = uebrige Dateien des Projekts { name: text }, darf fehlen
+ *   MEGASIM.signatur(code, zeile, spalte, dateien)     Parameterhilfe in den Klammern eines Aufrufs
  *       -> Promise<{ name, params, aktiv, beschreibung, info } | null>
  *   MEGASIM.eintraege                                  megalib, Register, Bits, ... (aus vorschlaege.py)
  *
@@ -365,7 +366,23 @@
 
   /* Vorschlaege an der Stelle (zeile ab 1, spalte ab 0).
      -> [[name, typ, detail, info]], typ wie bei CodeMirror (function, constant, keyword, ...) */
-  function vorschlagListe(code, zeile, spalte) {
+  /* Was die uebrigen Dateien des Projekts beitragen: Funktionen und Makros aus allen,
+     weitere Namen nur aus Headern (eine Bild-Tabelle in einer .c soll die Liste nicht fuellen) */
+  function ausAnderen(dateien) {
+    var funktionen = {}, namen = [];
+    Object.keys(dateien || {}).forEach(function (d) {
+      if (!/\.[ch]$/.test(d) || typeof dateien[d] !== 'string') return;
+      var rein = ohneText(dateien[d]), f = eigeneFunktionen(rein), kurz = d.split('/').pop();
+      Object.keys(f).forEach(function (n) { if (!funktionen[n] || /\.h$/.test(d)) { f[n].b = 'aus ' + kurz; funktionen[n] = f[n]; } });
+      if (/\.h$/.test(d)) {
+        /* ohne Include-Waechter (TRAFFIC_RACER_H_) und ohne die Pfade der #include-Zeilen */
+        var m, re = /\b[A-Za-z_]\w{2,}\b/g, ohneInclude = rein.replace(/^\s*#\s*include.*$/gm, '');
+        while ((m = re.exec(ohneInclude))) if (!/^_*[A-Z0-9_]+_H_*$/.test(m[0])) namen.push([m[0], kurz]);
+      }
+    });
+    return { funktionen: funktionen, namen: namen };
+  }
+  function vorschlagListe(code, zeile, spalte, dateien) {
     var pos = offset(code, zeile, spalte), rein = ohneText(code);
     var zeilenAnfang = code.lastIndexOf('\n', pos - 1) + 1, vorher = code.slice(zeilenAnfang, pos);
     /* megalib liegt im Projekt: #include "megalib/...", avr-libc und C-Bibliothek mit < > */
@@ -382,8 +399,9 @@
 
     var aus = [], drin = {};
     EINTRAEGE.forEach(function (e) { if (e.a !== 'header' && e.a !== 'feld' && passt(e.n)) { drin[e.n] = 1; aus.push(eintragZeile(e)); } });
-    var eigen = eigeneFunktionen(rein);
+    var eigen = eigeneFunktionen(rein), andere = ausAnderen(dateien);
     Object.keys(eigen).forEach(function (n) { if (!drin[n] && passt(n)) { drin[n] = 1; aus.push(eintragZeile(eigen[n])); } });
+    Object.keys(andere.funktionen).forEach(function (n) { if (!drin[n] && passt(n)) { drin[n] = 1; aus.push(eintragZeile(andere.funktionen[n])); } });
     /* uebrige Namen aus dem Code, aber nicht das Wort, an dem gerade getippt wird */
     var re = /\b[A-Za-z_]\w{2,}\b/g, m;
     while ((m = re.exec(rein))) {
@@ -391,6 +409,7 @@
       if (drin[n] || !passt(n) || (m.index + n.length === pos)) continue;
       drin[n] = 1; aus.push([n, 'variable', '', '']);
     }
+    andere.namen.forEach(function (x) { if (!drin[x[0]] && passt(x[0])) { drin[x[0]] = 1; aus.push([x[0], 'variable', '', 'aus ' + x[1]]); } });
     return aus;
   }
   function eintragZeile(e) {
@@ -402,7 +421,7 @@
 
   /* Steht die Stelle in den Klammern eines Aufrufs, dessen Parameter bekannt sind?
      -> { name, params: [text], aktiv, beschreibung: [text], info } oder null */
-  function signaturAn(code, zeile, spalte) {
+  function signaturAn(code, zeile, spalte, dateien) {
     var pos = offset(code, zeile, spalte), rein = ohneText(code), tiefe = 0, kommas = 0;
     for (var i = pos - 1; i >= 0; i--) {
       var c = rein[i];
@@ -414,7 +433,7 @@
         if (tiefe) { tiefe--; continue; }
         var m = /([A-Za-z_]\w*)\s*$/.exec(rein.slice(Math.max(0, i - 80), i));
         if (!m || /^(if|while|for|switch|return|sizeof)$/.test(m[1])) return null;
-        var e = NACH_NAME[m[1]] && NACH_NAME[m[1]].s ? NACH_NAME[m[1]] : eigeneFunktionen(rein)[m[1]];
+        var e = NACH_NAME[m[1]] && NACH_NAME[m[1]].s ? NACH_NAME[m[1]] : eigeneFunktionen(rein)[m[1]] || ausAnderen(dateien).funktionen[m[1]];
         var params = e && parameter(e.s);
         if (!params) return null;
         var doku = {};
@@ -432,9 +451,10 @@
   var API = {
     version: VERSION, megalib: MEGALIB, jspi: JSPI,
     uebersetzen: uebersetzen, ablauf: ablauf, starten: starten,
-    /* Fuer Editoren (Schnittstelle wie in SMUE): Promise, zeile ab 1, spalte ab 0 */
-    vorschlag: function (code, zeile, spalte) { return Promise.resolve(vorschlagListe(code, zeile, spalte)); },
-    signatur: function (code, zeile, spalte) { return Promise.resolve(signaturAn(code, zeile, spalte)); },
+    /* Fuer Editoren (Schnittstelle wie in SMUE): Promise, zeile ab 1, spalte ab 0,
+       dateien = die uebrigen Dateien des Projekts { name: text } (darf fehlen) */
+    vorschlag: function (code, zeile, spalte, dateien) { return Promise.resolve(vorschlagListe(code, zeile, spalte, dateien)); },
+    signatur: function (code, zeile, spalte, dateien) { return Promise.resolve(signaturAn(code, zeile, spalte, dateien)); },
     eintraege: EINTRAEGE,
     pixel: function (bild, x, y) { return (bild[(y >> 3) * 128 + x] >> (y & 7)) & 1; }
   };
