@@ -65,7 +65,7 @@ SEITE = """<!DOCTYPE html>
 <footer class="fuss">
   <p>Erzeugt aus den Headern der megalib. Die Bilder stammen aus dem Simulator
      megasim und zeigen genau das, was das daneben stehende Programm zeichnet.</p>
-  <p><a href="{repo}">MegaKit auf GitHub</a> &middot;
+  <p><a href="{repo}">MegaKit auf GitHub</a>{simulator_fuss} &middot;
      HTL Rankweil &middot; MEGACARD V6.11</p>
 </footer>
 
@@ -306,6 +306,7 @@ pre.code a.l:hover { text-decoration: underline; }
 }
 .hinweis.warnung { border-left-color: var(--gelb); background: var(--gelb-bg); }
 .hinweis.tipp { border-left-color: var(--akzent); background: var(--akzent-schwach); }
+.hinweis.simulator-hinweis { border-left-color: #1e50dc; background: rgba(30, 80, 220, .08); }
 .hinweis code { background: transparent; border: 0; padding: 0; }
 
 /* --- Beispiel --- */

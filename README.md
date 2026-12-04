@@ -2,6 +2,7 @@
 
 [![megalib](https://img.shields.io/github/v/release/DavidBecht/MegaKit?label=megalib&color=0a7a46)](../../releases/latest)
 [![Doku-Seite](https://github.com/DavidBecht/MegaKit/actions/workflows/pages.yml/badge.svg)](https://davidbecht.github.io/MegaKit/)
+[![Simulator im Browser](https://img.shields.io/badge/Simulator-im_Browser_starten-1e50dc?logo=webassembly&logoColor=white)](https://davidbecht.github.io/MegaKit/simulator.html)
 [![Build und Release](https://github.com/DavidBecht/MegaKit/actions/workflows/release.yml/badge.svg)](../../actions/workflows/release.yml)
 
 Software für die **MEGACARD V6.11** der HTL Rankweil (ATmega16, 12 MHz, OLED-Anzeige 128 × 64, Piezo, 4 Taster, 8 LEDs).
@@ -9,7 +10,7 @@ Software für die **MEGACARD V6.11** der HTL Rankweil (ATmega16, 12 MHz, OLED-An
 | Teil | Wozu |
 |---|---|
 | **megalib** | C-Bibliothek für die MEGACARD: Anzeige, Zeichnen, Bitmaps, animierte Sprites, Ton, Zufall |
-| **megasim** | Simulator für den PC. Startet ein Microchip-Studio-Projekt ohne Hardware, mit Anzeige, LEDs, Tastern und Ton |
+| **megasim** | Simulator für den PC. Startet ein Microchip-Studio-Projekt ohne Hardware, mit Anzeige, LEDs, Tastern und Ton. Auch [im Browser](https://davidbecht.github.io/MegaKit/simulator.html), ohne Installation |
 | **megasound** | Wandelt MIDI-Dateien in Tontabellen für die megalib um |
 | **[MegaPiskel](megapiskel/README.md)** | Browser-Erweiterung für [Piskel](https://www.piskelapp.com): Bilder zeichnen und als Bitmap-Code für die megalib exportieren, vorhandene Bitmaps importieren |
 | **Template** | Projektvorlage für Microchip Studio mit eingebauter megalib |
@@ -24,6 +25,9 @@ Wer nur damit arbeiten will, braucht nichts selbst zu bauen.
 
 **Alle Funktionen der megalib mit Beispielen und Bildern:
 [davidbecht.github.io/MegaKit](https://davidbecht.github.io/MegaKit/)**
+
+**C-Programme für die MEGACARD gleich im Browser ausprobieren:
+[Simulator starten](https://davidbecht.github.io/MegaKit/simulator.html)** (Chrome oder Edge)
 
 ---
 
@@ -162,6 +166,8 @@ megasim.exe --version
 ```
 
 ### Im Browser: megasim-web
+
+**Online: [davidbecht.github.io/MegaKit/simulator.html](https://davidbecht.github.io/MegaKit/simulator.html)**, an jedem Beispiel der Doku-Seite über „▶ Im Simulator ausprobieren“ mit diesem Beispiel.
 
 `megasim-web.html` aus dem Release ist derselbe Simulator als einzelne Seite: Doppelklick, C-Code eintippen oder ein Beispiel wählen, „Übersetzen und starten“. Ohne Installation, ohne Internet, in Chrome oder Edge ab Version 137, auch auf Macs und Chromebooks. Das Fenster sieht aus wie megasim und wird gleich bedient: Tasten 1–4 oder Pfeile für S0 bis S3 (auch per Klick), R oder RESET für einen Neustart mit erhaltenem EEPROM, Poti mit Mausrad, + und − oder auf dem Balken. Wie in megasim wirkt ein Taster nur, wenn sein Pin Eingang mit Pull-up ist.
 

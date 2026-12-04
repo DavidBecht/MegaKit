@@ -32,6 +32,7 @@ sondern aus dem daneben stehenden Programm: Es wird uebersetzt, im Simulator
 ausgefuehrt und der Bildspeicher abfotografiert. Aendert sich die Bibliothek,
 aendern sich die Bilder mit.
 </div>
+<!--SIMULATOR-->
 
 <h3>Die zwei Wege auf das Display</h3>
 

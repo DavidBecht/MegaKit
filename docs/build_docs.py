@@ -48,6 +48,12 @@ SITE = os.path.join(HIER, "site")
 
 REPO = "https://github.com/DavidBecht/MegaKit"
 # Mit --simulator liegt der Browser-Simulator als simulator.html neben der Seite.
+SIMULATOR_HINWEIS = (
+    '<div class="hinweis simulator-hinweis"><b>Selbst ausprobieren, ohne MEGACARD.</b> '
+    'Der <a href="simulator.html" target="_blank" rel="noopener">Simulator im Browser</a> '
+    'uebersetzt C-Code und zeigt Display, LEDs, Taster und Poti wie megasim. Jedes Beispiel '
+    'auf dieser Seite hat dafuer den Knopf &#9654; Im Simulator ausprobieren. '
+    'Laeuft in Chrome und Edge.</div>')
 # Jedes Beispiel bekommt dann einen Knopf, der es dort startet.
 SIMULATOR = False
 SKALIERUNG = 4                  # 128x64 Pixel werden zu 512x256
@@ -403,7 +409,7 @@ def seite_bauen(eintraege, beispiele, version):
             f'<div class="reiter-inhalt" data-reiter="{rid}" role="tabpanel">'
             f'<header class="reiter-kopf"><h1>{html.escape(reiter["titel"])}</h1>'
             f'<p class="untertitel">{reiter["untertitel"]}</p></header>'
-            f'<div class="einleitung">{reiter["einleitung"]}</div>'
+            f'<div class="einleitung">{reiter["einleitung"].replace("<!--SIMULATOR-->", SIMULATOR_HINWEIS if SIMULATOR else "")}</div>'
             f'{"".join(abschnitte_html)}</div>')
 
     verzeichnis = json.dumps(
@@ -413,6 +419,7 @@ def seite_bauen(eintraege, beispiele, version):
     simulator = ('<a href="simulator.html" target="_blank" rel="noopener" '
                  'title="MEGACARD-Simulator im Browser">Simulator</a>') if SIMULATOR else ""
     return SEITE.format(css=CSS, js=JS, version=html.escape(version), repo=REPO, simulator=simulator,
+                        simulator_fuss=(' &middot; <a href="simulator.html">Simulator im Browser</a>' if SIMULATOR else ''),
                         knoepfe="\n".join(reiter_knoepfe),
                         leisten="\n".join(leisten),
                         inhalte="\n".join(inhalte),
