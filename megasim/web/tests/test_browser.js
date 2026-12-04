@@ -42,7 +42,7 @@ int main(void)
 const pixel = p => p.evaluate(() => window.__lauf.bild().reduce((s, x) => { for (; x; x &= x - 1) s++; return s; }, 0));
 const farbe = (p, x, y) => p.evaluate(([x, y]) => { const d = window.devicePixelRatio || 1; return Array.from(document.getElementById('sim').getContext('2d').getImageData(x * d, y * d, 1, 1).data.slice(0, 3)).join(','); }, [x, y]);
 async function starte(p, code) {
-  await p.evaluate(c => { window.__ergebnis = null; document.getElementById('code').value = c; }, code);
+  await p.evaluate(c => { window.__ergebnis = null; window.__editor.setzen(c); }, code);
   await p.click('#start');
   await p.waitForFunction(() => window.__ergebnis, null, { timeout: 30000 });
   return p.evaluate(() => ({ ok: window.__ergebnis.ok, ms: window.__ergebnis.ms, meldung: document.getElementById('meldung').textContent }));
@@ -60,9 +60,10 @@ async function starte(p, code) {
       p.on('pageerror', e => seitenfehler.push(e.message));
       await p.goto(SEITE);
       pruefe(z, 'JSPI', await p.evaluate(() => MEGASIM.jspi));
-      pruefe(z, '21 Beispiele', await p.locator('#beispiel option').count() === 21);
+      pruefe(z, '21 Beispiele und 5 Demos', await p.locator('#beispiel optgroup:first-child option').count() === 21 && await p.locator('#beispiel optgroup:last-child option').count() === 5);
+      pruefe(z, 'ein Beispiel: keine Reiter', await p.locator('#reiter').isHidden());
       await p.selectOption('#beispiel', 'display_draw_sprite_collides');
-      const u = await starte(p, await p.inputValue('#code'));
+      const u = await starte(p, await p.evaluate(() => window.__editor.text()));
       pruefe(z, 'übersetzt', u.ok, u.ms + ' ms');
       await warte(2600);
       pruefe(z, 'Treffer-Bild', await pixel(p) === 314, await pixel(p));
@@ -90,6 +91,55 @@ async function starte(p, code) {
       pruefe(z, 'Stopp', await p.evaluate(() => window.__lauf === null));
       const f = await starte(p, 'int main(void) { int x = ; }');
       pruefe(z, 'Fehlermeldung', !f.ok && /main\.c\(1\)/.test(f.meldung));
+      /* Editor: Farben, Vorschlaege, Parameterhilfe, Fehler beim Tippen */
+      pruefe(z, 'Editor da', await p.locator('#editor .cm-editor').count() === 1);
+      await p.evaluate(() => window.__editor.setzen('#include "megalib/display/display_draw.h"\nint main(void)\n{\n\t\n}\n'));
+      pruefe(z, 'Farben', await p.evaluate(() => { const s = [...document.querySelectorAll('#editor .cm-line span')].find(e => e.textContent === 'int'); return !!s && getComputedStyle(s).color === 'rgb(78, 201, 176)'; }));
+      await p.click('#editor .cm-line:nth-child(4)'); await p.keyboard.press('End');
+      await p.keyboard.type('display_draw_re', { delay: 30 });
+      await p.waitForSelector('.cm-tooltip-autocomplete', { timeout: 3000 }).catch(() => {});
+      const liste = await p.$$eval('.cm-tooltip-autocomplete li', l => l.map(e => e.textContent));
+      pruefe(z, 'Vorschlag display_draw_rect', liste.some(x => x.startsWith('display_draw_rect')), liste.slice(0, 3).join(' | '));
+      await p.waitForTimeout(300); await p.keyboard.press('Enter'); await p.keyboard.type('(1, 2, ', { delay: 30 });
+      await p.waitForSelector('.cm-signatur', { timeout: 3000 }).catch(() => {});
+      const sig = await p.$eval('.cm-signatur', e => e.querySelector('b').textContent + ' / ' + e.querySelector('.text').textContent).catch(() => '');
+      pruefe(z, 'Parameterhilfe', /width/.test(sig) && /Breite/.test(sig), sig);
+      /* Die schliessende Klammer setzt der Editor selbst */
+      await p.keyboard.type('3, 4, true', { delay: 20 }); await p.keyboard.press('End'); await p.keyboard.type(';');
+      await p.waitForTimeout(1600);
+      const zeilen = await p.$$eval('#editor .cm-line', l => l.map(e => e.textContent));
+      pruefe(z, 'Code wie getippt', zeilen[3] === '\tdisplay_draw_rect(1, 2, 3, 4, true);', JSON.stringify(zeilen[3]));
+      pruefe(z, 'ohne Fehler keine Markierung', await p.locator('.cm-lintRange-error').count() === 0);
+      await p.keyboard.press('Backspace'); await p.waitForTimeout(1600);
+      pruefe(z, 'Fehler beim Tippen markiert', await p.locator('.cm-lintRange-error').count() > 0);
+      await p.keyboard.type(';'); await p.waitForTimeout(1600);
+      pruefe(z, 'Markierung verschwindet', await p.locator('.cm-lintRange-error').count() === 0);
+      const ort = await p.evaluate(() => { const v = window.__editor.ansicht, z = v.state.doc.line(4); return v.coordsAtPos(z.from + 5); });
+      await p.mouse.move(ort.left + 2, (ort.top + ort.bottom) / 2);
+      await p.waitForSelector('.cm-hilfe', { timeout: 3000 }).catch(() => {});
+      const hilfe = await p.$eval('.cm-hilfe', e => e.textContent).catch(() => '');
+      pruefe(z, 'Beschreibung beim Zeigen', /Zeichnet ein Rechteck/.test(hilfe) && /#include "megalib/.test(hilfe), hilfe);
+      if (BILDER) { await p.keyboard.type('\n\tdisplay_draw_'); await p.waitForTimeout(500); await p.locator('section.karte').screenshot({ path: path.join(BILDER, kanal + '_editor.png') }); }
+      /* Demo mit mehreren Dateien: Reiter, Start ueber die Adresse, Fehler in einer anderen Datei */
+      await p.evaluate(() => { window.__ergebnis = null; location.hash = 'beispiel=traffic_racer'; });
+      await p.waitForFunction(() => window.__ergebnis, null, { timeout: 30000 });
+      const reiter = await p.$$eval('#reiter button', l => l.map(b => b.textContent));
+      pruefe(z, 'Traffic Racer: 6 Reiter', reiter.length === 6 && reiter[0] === 'main.c', reiter.join(' '));
+      await warte(1500);
+      pruefe(z, 'Traffic Racer läuft', await p.evaluate(() => window.__ergebnis.ok) && await pixel(p) > 100, await pixel(p) + ' Pixel');
+      if (BILDER) await p.locator('main').screenshot({ path: path.join(BILDER, kanal + '_traffic_racer.png') });
+      await p.click('#reiter button[title="demos/traffic_racer/traffic_racer.c"]');
+      pruefe(z, 'Reiter wechselt die Datei', /traffic_racer_run/.test(await p.evaluate(() => window.__editor.text())));
+      await p.click('#reiter button[title="main.c"]');
+      pruefe(z, 'zurück: main.c unverändert', /traffic_racer_run\(\);/.test(await p.evaluate(() => window.__editor.text())));
+      const v = await p.evaluate(() => MEGASIM.vorschlag('x', 1, 1, {}).then(() => window.__editor.ansicht ? 'ok' : ''));
+      await p.click('#reiter button[title="demos/traffic_racer/traffic_racer.c"]');
+      await p.evaluate(() => { const v = window.__editor.ansicht; v.dispatch({ changes: { from: v.state.doc.length, insert: '\nint kaputt = ;\n' } }); });
+      await p.click('#reiter button[title="main.c"]');
+      await p.evaluate(() => { window.__ergebnis = null; }); await p.click('#start');
+      await p.waitForFunction(() => window.__ergebnis, null, { timeout: 30000 });
+      const zustand = await p.evaluate(() => ({ aktiv: document.querySelector('#reiter [aria-selected=true]').title, rot: [...document.querySelectorAll('#reiter .fehlerhaft')].map(b => b.title), strich: document.querySelectorAll('.cm-lintRange-error').length }));
+      pruefe(z, 'Fehler in anderer Datei: Reiter rot, dorthin gewechselt, unterstrichen', v === 'ok' && zustand.aktiv === 'demos/traffic_racer/traffic_racer.c' && zustand.rot.length === 1 && zustand.strich > 0, JSON.stringify(zustand));
       pruefe(z, 'keine Seitenfehler', !seitenfehler.length, seitenfehler.join(' / '));
       console.log(`${kanal} ${br.version()}: ${z.join(' | ')}`);
     } catch (e) { fehler++; console.log(`${kanal}: ABBRUCH ${e.message.split('\n')[0]}`); }

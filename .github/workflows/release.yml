@@ -163,7 +163,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: megasim-web
-          path: megasim/web/dist/*
+          path: |
+            megasim/web/dist/megasim-web.html
+            megasim/web/dist/megasim-web.js
           if-no-files-found: error
 
   # -------------------------------------------------------------------------

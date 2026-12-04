@@ -171,9 +171,11 @@ megasim.exe --version
 
 `megasim-web.html` aus dem Release ist derselbe Simulator als einzelne Seite: Doppelklick, C-Code eintippen oder ein Beispiel wählen, „Übersetzen und starten“. Ohne Installation, ohne Internet, in Chrome oder Edge ab Version 137, auch auf Macs und Chromebooks. Das Fenster sieht aus wie megasim und wird gleich bedient: Tasten 1–4 oder Pfeile für S0 bis S3 (auch per Klick), R oder RESET für einen Neustart mit erhaltenem EEPROM, Poti mit Mausrad, + und − oder auf dem Balken. Wie in megasim wirkt ein Taster nur, wenn sein Pin Eingang mit Pull-up ist.
 
+- Der Editor färbt C-Code und schlägt beim Tippen vor (Strg+Leertaste öffnet die Liste): alle Funktionen, Konstanten und Typen der megalib mit Parametern und Kurzbeschreibung aus der Doku, die Register und Bits der MEGACARD (`PORTC`, `ADCSRA`, `ADSC` …), `_delay_ms`, `eeprom_…`, `ISR`-Vektoren und die eigenen Funktionen und Variablen. In den Klammern eines Aufrufs stehen die Parameter darüber, der aktuelle mit Beschreibung. Zeigt man mit der Maus auf einen Namen, erscheinen Signatur, Beschreibung und das passende `#include`. Fehler werden schon beim Tippen rot unterstrichen.
+- Die Demos aus `megalib/demos` stehen im Beispiel-Menü, Traffic Racer etwa mit allen sechs Dateien in Reitern ([direkt starten](https://davidbecht.github.io/MegaKit/simulator.html#beispiel=traffic_racer)). Ein Fehler in einer anderen Datei färbt deren Reiter rot, „Übersetzen und starten“ springt hin. Vorschläge kennen die Funktionen und Namen aus den anderen Dateien.
 - Übersetzt wird mit [xcc](https://github.com/tyfkda/xcc), einem kleinen C-Compiler, der selbst als WebAssembly in der Seite steckt. megalib und die Nachbildung der Hardware sind dieselben wie in megasim.
 - Die Zeit ist **virtuell**: `_delay_ms` stimmt genau, jeder Schleifendurchlauf zählt 1 µs, Timer-Interrupts kommen auf den Takt genau. Derselbe Ablauf ergibt deshalb immer dasselbe Bild. Animationen laufen etwas anders schnell als in megasim, das in Echtzeit läuft.
-- `megasim-web.js` ist der Simulator ohne Seite, zum Einbauen in andere Programme (etwa Prüfungen). Die Schnittstelle steht am Anfang von `megasim/web/megasim_web.js`.
+- `megasim-web.js` ist der Simulator ohne Seite, zum Einbauen in andere Programme (etwa Prüfungen). Die Schnittstelle steht am Anfang von `megasim/web/megasim_web.js`. Vervollständigung und Parameterhilfe (`MEGASIM.vorschlag`, `MEGASIM.signatur`) stecken mit drin und passen zu jedem CodeMirror-Editor.
 - Grenzen wie bei megasim, dazu: Ton ist nicht zu hören, `_Static_assert` prüft xcc nicht (avr-gcc und megasim schon).
 
 ---
@@ -458,14 +460,14 @@ Das Skript nimmt die Bibliothek aus `megalib/megalib/`, die Startdatei `template
 
 ### megasim-web (Browser)
 
-Läuft unter Linux oder unter Windows in WSL und braucht `git`, `make`, `gcc` sowie Node.js für die Tests:
+Läuft unter Linux oder unter Windows in WSL und braucht `git`, `make`, `gcc` sowie Node.js (npm) für Editor und Tests:
 
 ```
 wsl python3 megasim/web/bau.py                  # Ergebnis: megasim/web/dist/megasim-web.js und .html
-node megasim/web/tests/test_web.js              # Doku-Beispiele gegen die Bilder aus megasim, Timer, Tasten …
+node megasim/web/tests/test_web.js              # Doku-Beispiele gegen die Bilder aus megasim, Timer, Tasten, Vorschläge …
 ```
 
-`bau.py` holt xcc im festen Stand (`XCC_COMMIT`) und baut in `~/.cache/megasim-web`, nicht im Repository. Den Browser-Test (`tests/test_browser.js`, Chrome und Edge) gibt es nur lokal, er braucht Playwright.
+`bau.py` holt xcc im festen Stand (`XCC_COMMIT`) und baut in `~/.cache/megasim-web`, nicht im Repository. Die Vorschlagsliste erzeugt `megasim/web/vorschlaege.py` aus den megalib-Headern (wie die Doku-Seite) und `fake_avr`. Den Editor (`megasim/web/editor/`, CodeMirror 6) bündelt `bau.py` mit `npm ci` und esbuild. Findet WSL kein npm, nimmt `bau.py` ein vorher unter Windows gebautes `editor/dist/editor.js` (`cd megasim/web/editor && npm ci && npm run bau`). Den Browser-Test (`tests/test_browser.js`, Chrome und Edge) gibt es nur lokal, er braucht Playwright.
 
 ### Doku-Seite
 

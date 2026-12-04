@@ -14,7 +14,11 @@ Schritte:
   2. wcc uebersetzt sich selbst: cc.wasm, der Compiler fuer den Browser.
   3. Compiler, Header, C-Bibliothek, megalib, fake_avr, fake_src und die
      Dateien hier in megasim_web.js einsetzen -> dist/megasim-web.js.
-     Dazu seite.html mit den Doku-Beispielen -> dist/megasim-web.html.
+     Dazu die Vorschlagsliste fuer die Code-Vervollstaendigung (vorschlaege.py).
+  4. Den Editor (editor/, CodeMirror) mit npm und esbuild buendeln und mit
+     seite.html und den Doku-Beispielen -> dist/megasim-web.html.
+     Ohne npm (etwa in WSL) wird ein schon gebautes editor/dist/editor.js
+     genommen: unter Windows vorher  cd megasim/web/editor && npm ci && npm run bau
 
 Gebaut wird in ~/.cache/megasim-web (oder MEGASIM_WEB_BUILD), nicht im Repository.
 Die C-Bibliothek wird nicht als Archiv (.a) gelinkt, sondern als einzelne
@@ -29,6 +33,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import vorschlaege
 
 XCC_REPO = "https://github.com/tyfkda/xcc.git"
 XCC_COMMIT = "761375d2841ec3648dd3d53dd6a3b9a2f9e2eb55"   # 28.11.2026
@@ -125,6 +131,65 @@ def einpacken(cc, libc):
     return daten
 
 
+DEMO_TITEL = {"traffic_racer": "Traffic Racer", "lama_demo": "Lama", "grafik_demo": "Grafik-Demo",
+              "selftest": "Selbsttest", "tontest": "Tontest"}
+
+
+def demos_lesen():
+    """Die Demos aus megalib/demos als Projekte mit mehreren Dateien.
+
+    Jede Demo hat eine Funktion name_run(), die megalib/main.c aufruft. Im Browser
+    bekommt sie ein kurzes main.c dazu; die Dateien liegen wie im Repository unter
+    demos/, damit ihre Includes ("../../megalib/...") passen. Nur Dateien, die git
+    kennt: Eigene, noch nicht eingecheckte Ordner kommen nicht in die Seite.
+    """
+    ordner = os.path.join(WURZEL, "megalib", "demos")
+    try:
+        aus = subprocess.run(["git", "ls-files", "-z", "--", "megalib/demos"], cwd=WURZEL,
+                             capture_output=True, check=True).stdout.decode("utf-8")
+        pfade = [os.path.join(WURZEL, p) for p in aus.split("\0") if p.endswith((".c", ".h"))]
+    except (OSError, subprocess.CalledProcessError):
+        abbruch("git ls-files fuer megalib/demos ging nicht")
+    gruppen = {}
+    for p in pfade:
+        rel = os.path.relpath(p, ordner).replace(os.sep, "/")
+        gruppen.setdefault(rel.split("/")[0] if "/" in rel else rel[:-2], []).append(rel)
+    demos = {}
+    for name, dateien in sorted(gruppen.items()):
+        projekt = {}
+        for rel in sorted(dateien):
+            with open(os.path.join(ordner, *rel.split("/")), encoding="utf-8") as f:
+                projekt["demos/" + rel] = f.read()
+        start = [m.group(1) for t in projekt.values()
+                 for m in re.finditer(r"^void\s+(\w+_run)\s*\(\s*void\s*\)\s*\{", t, re.M)]
+        if len(start) != 1:
+            print(f"[bau] Demo {name} ausgelassen: keine eindeutige Funktion ..._run(void)")
+            continue
+        titel = DEMO_TITEL.get(name, name)
+        projekt = {"main.c": (f"// Demo: {titel} (megalib/demos/{name})\n// Startet die Demo wie megalib/main.c.\n\n"
+                              f"void {start[0]}(void);\n\nint main(void)\n{{\n\t{start[0]}();\n\treturn 0;\n}}\n"),
+                   **projekt}
+        demos[name] = {"titel": titel, "dateien": projekt}
+    return demos
+
+
+def editor_bauen():
+    """CodeMirror-Editor buendeln -> editor/dist/editor.js (window.MEGASIM_EDITOR)."""
+    ordner = os.path.join(HIER, "editor")
+    fertig = os.path.join(ordner, "dist", "editor.js")
+    if shutil.which("npm"):
+        if not os.path.isdir(os.path.join(ordner, "node_modules")):
+            lauf(["npm", "ci", "--no-audit", "--no-fund"], cwd=ordner)
+        lauf(["npm", "run", "--silent", "bau"], cwd=ordner)
+    elif os.path.isfile(fertig):
+        print("[bau] npm fehlt, nehme das schon gebaute editor/dist/editor.js")
+    else:
+        abbruch("npm fehlt fuer den Editor. Unter Windows vorher bauen: "
+                "cd megasim/web/editor && npm ci && npm run bau")
+    with open(fertig, encoding="utf-8") as f:
+        return f.read()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Baut den MEGACARD-Simulator fuer den Browser")
     parser.add_argument("--version", default=None, help="Versionsnummer (Standard: dev-<commit>)")
@@ -146,7 +211,9 @@ def main():
 
     with open(os.path.join(HIER, "megasim_web.js"), encoding="utf-8") as f:
         js = f.read()
+    liste = vorschlaege.erzeugen()
     for marke, wert in (("/*@@DATEN@@*/{}", json.dumps(daten, separators=(",", ":"))),
+                        ("/*@@VORSCHLAEGE@@*/[]", json.dumps(liste, ensure_ascii=False, separators=(",", ":"))),
                         ("@@VERSION@@", version), ("@@MEGALIB@@", megalib_version())):
         if marke not in js:
             abbruch(f"Marke {marke} fehlt in megasim_web.js")
@@ -155,14 +222,18 @@ def main():
             f"   Enthaelt xcc (https://github.com/tyfkda/xcc, MIT-Lizenz, Stand {XCC_COMMIT[:12]}). */\n")
     js = kopf + js
 
+    editor = editor_bauen()
     beispiele = {}
     for p in sorted(glob.glob(os.path.join(BEISPIELE, "*.c"))):
         with open(p, encoding="utf-8") as f:
             beispiele[os.path.basename(p)[:-2]] = f.read()
+    demos = demos_lesen()
     with open(os.path.join(HIER, "seite.html"), encoding="utf-8") as f:
         seite = f.read()
     seite = (seite.replace("@@VERSION@@", version)
              .replace("/*@@BEISPIELE@@*/{}", json.dumps(beispiele).replace("<", "\\u003c"))
+             .replace("/*@@DEMOS@@*/{}", json.dumps(demos).replace("<", "\\u003c"))
+             .replace("<!--@@EDITOR@@-->", "<script>\n" + editor.replace("</script", "<\\/script") + "\n</script>")
              .replace("<!--@@SIMULATOR@@-->", "<script>\n" + js.replace("</script", "<\\/script") + "\n</script>"))
 
     os.makedirs(DIST, exist_ok=True)
@@ -170,7 +241,9 @@ def main():
         f.write(js)
     with open(os.path.join(DIST, "megasim-web.html"), "w", encoding="utf-8") as f:
         f.write(seite)
-    print(f"[bau] megasim-web {version}: {len(daten)} Dateien, "
+    with open(os.path.join(DIST, "demos.json"), "w", encoding="utf-8") as f:   # fuer tests/test_web.js
+        json.dump(demos, f, ensure_ascii=False)
+    print(f"[bau] megasim-web {version}: {len(daten)} Dateien, {len(liste)} Vorschlaege, {len(demos)} Demos, "
           f"megasim-web.js {len(js) // 1024} KB, megasim-web.html {len(seite) // 1024} KB")
 
 

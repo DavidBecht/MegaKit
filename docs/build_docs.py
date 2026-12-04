@@ -53,7 +53,9 @@ SIMULATOR_HINWEIS = (
     'Der <a href="simulator.html" target="_blank" rel="noopener">Simulator im Browser</a> '
     'uebersetzt C-Code und zeigt Display, LEDs, Taster und Poti wie megasim. Jedes Beispiel '
     'auf dieser Seite hat dafuer den Knopf &#9654; Im Simulator ausprobieren. '
-    'Laeuft in Chrome und Edge.</div>')
+    'Auch die Demos der megalib laufen dort, etwa das Spiel '
+    '<a href="simulator.html#beispiel=traffic_racer" target="_blank" rel="noopener">Traffic Racer</a> '
+    'mit allen seinen Dateien. Laeuft in Chrome und Edge.</div>')
 # Jedes Beispiel bekommt dann einen Knopf, der es dort startet.
 SIMULATOR = False
 SKALIERUNG = 4                  # 128x64 Pixel werden zu 512x256
