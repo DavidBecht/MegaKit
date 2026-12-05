@@ -412,10 +412,14 @@ function reiterZeigen(id, merken) {
   return true;
 }
 
+/* In einem abgeschotteten Rahmen (z. B. als Unterlage in einer Pruefung) darf die Seite
+   ihre Adresse nicht aendern; dann bleibt sie, wie sie ist. */
+function adresse(ziel) { try { history.replaceState(null, '', '#' + ziel); } catch (e) {} }
+
 knoepfe.forEach(k => k.addEventListener('click', () => {
   reiterZeigen(k.dataset.reiter, true);
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  history.replaceState(null, '', '#' + k.dataset.reiter);
+  adresse(k.dataset.reiter);
 }));
 
 /* Zu einem Eintrag springen, auch wenn er in einem anderen Reiter steht. */
@@ -445,10 +449,10 @@ document.addEventListener('click', e => {
   if (reiterZeigen(ziel, true)) {
     e.preventDefault();
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    history.replaceState(null, '', '#' + ziel);
+    adresse(ziel);
     return;
   }
-  if (zeigen(ziel)) { e.preventDefault(); history.replaceState(null, '', '#' + ziel); }
+  if (zeigen(ziel)) { e.preventDefault(); adresse(ziel); }
 });
 
 /* --- Suche --- */

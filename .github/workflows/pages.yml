@@ -88,7 +88,7 @@ jobs:
       # --pruefen uebersetzt jedes Beispiel der Seite mit avr-gcc fuer den
       # ATmega16. Schlaegt eines fehl, wird nichts veroeffentlicht.
       - name: Seite bauen und Beispiele uebersetzen
-        run: python docs/build_docs.py --version "${{ steps.version.outputs.wert }}" --pruefen --simulator megasim/web/dist/megasim-web.html
+        run: python docs/build_docs.py --version "${{ steps.version.outputs.wert }}" --pruefen --simulator megasim/web/dist/megasim-web.html --einzeldatei docs/site/megalib-doku.html
       - name: Vollstaendigkeit melden
         run: |
           bilder=$(ls docs/bilder/*.png 2>/dev/null | wc -l)
