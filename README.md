@@ -479,6 +479,9 @@ python docs/build_docs.py --bilder display_draw_rect   # nur eines davon
 python docs/build_docs.py --simulator megasim/web/dist/megasim-web.html
                                              # mit Browser-Simulator: simulator.html und an jedem
                                              # Beispiel "Im Simulator ausprobieren"
+python docs/build_docs.py --einzeldatei docs/site/megalib-doku.html
+                                             # zusaetzlich alles in einer Datei (Bilder eingebettet,
+                                             # ohne Links nach aussen), z. B. als Unterlage im Smue-Programm
 ```
 
 `docs/site/index.html` lässt sich direkt im Browser öffnen, auch ohne Server.

@@ -24,6 +24,7 @@ ohne beides bauen kann.
 """
 
 import argparse
+import base64
 import glob
 import html
 import json
@@ -565,6 +566,34 @@ def beispiele_pruefen(beispiele):
 # Hauptprogramm
 # ===========================================================================
 
+EXTERN = re.compile(r'<a\s[^>]*href="https?://[^"]*"[^>]*>(.*?)</a>', re.S)
+BILD = re.compile(r'src="bilder/([\w-]+\.png)"')
+
+
+def einzeldatei_schreiben(eintraege, beispiele, version, ziel):
+    """Die Seite als eine Datei: ohne Simulator-Knoepfe, Bilder als data:-URL,
+    Links nach aussen (GitHub) nur noch als Text. Laeuft offline und in einem
+    abgeschotteten Rahmen (sandbox ohne allow-same-origin)."""
+    global SIMULATOR
+    vorher, SIMULATOR = SIMULATOR, False
+    try:
+        seite = seite_bauen(eintraege, beispiele, version)
+    finally:
+        SIMULATOR = vorher
+
+    def bild(m):
+        with open(os.path.join(BILDER, m.group(1)), "rb") as f:
+            return 'src="data:image/png;base64,' + base64.b64encode(f.read()).decode("ascii") + '"'
+    seite = BILD.sub(bild, seite)
+    seite = EXTERN.sub(lambda m: f'<span class="extern">{m.group(1)}</span>', seite)
+    if "bilder/" in seite or re.search(r'href="https?:', seite):
+        abbruch("Einzeldatei: Es sind noch Verweise nach aussen uebrig.")
+    os.makedirs(os.path.dirname(os.path.abspath(ziel)), exist_ok=True)
+    with open(ziel, "w", encoding="utf-8") as f:
+        f.write(seite)
+    print(f"[docs] Einzeldatei {len(seite) // 1024} KB -> {ziel}")
+
+
 def main():
     global SIMULATOR
     parser = argparse.ArgumentParser(description="Baut die Doku-Seite der megalib.")
@@ -575,6 +604,10 @@ def main():
     parser.add_argument("--pruefen", action="store_true",
                         help="jedes Beispiel mit avr-gcc uebersetzen")
     parser.add_argument("--einzelbild", help=argparse.SUPPRESS)
+    parser.add_argument("--einzeldatei", metavar="HTML",
+                        help="die Seite zusaetzlich als eine einzige Datei schreiben: Bilder "
+                             "eingebettet, ohne Links nach aussen und ohne Simulator "
+                             "(z. B. als Unterlage in einer Pruefung)")
     parser.add_argument("--simulator", metavar="HTML",
                         help="megasim-web.html (aus megasim/web/bau.py) als simulator.html "
                              "mitveroeffentlichen und an jedes Beispiel einen Knopf setzen")
@@ -612,6 +645,9 @@ def main():
         shutil.copytree(BILDER, os.path.join(SITE, "bilder"), dirs_exist_ok=True)
     with open(os.path.join(SITE, ".nojekyll"), "w") as f:
         f.write("")
+
+    if argumente.einzeldatei:
+        einzeldatei_schreiben(eintraege, beispiele, argumente.version, argumente.einzeldatei)
 
     anzahl_beispiele = sum(len(l) for l in beispiele.values())
     print(f"[docs] {len(eintraege)} Eintraege, {anzahl_beispiele} Beispiele "
